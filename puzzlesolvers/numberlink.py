@@ -1,0 +1,395 @@
+"""Numberlink / Flow: join each pair of matching endpoints with a path.
+
+This replaces ``connections.py`` and ``grid.py``. Rules: paths run between
+orthogonal neighbours, never cross or share a cell, never enter walls, and
+with ``fill=True`` (the Flow rule, the default) every open cell is used.
+
+The solver grows one path at a time from its head and prunes with checks that
+are exact consequences of the rules, so it never discards a real solution:
+
+* reachability: every unfinished head can still reach its target
+* stranded regions (fill): every empty region is reachable by some unfinished
+  pair from both its head and its target
+* dead ends (fill): every empty cell has at least two neighbours a path could
+  arrive from or leave to
+
+It branches on the head with the fewest moves; a head with one move is forced,
+which is how a human solves most of a good puzzle. Solutions are dicts of
+label -> list of (x, y) cells from the first endpoint to the second.
+"""
+
+from __future__ import annotations
+
+import random
+from typing import Iterable, Iterator, Mapping
+
+from . import gridfmt
+from .core import Rating, SearchBudgetExceeded, SearchStats
+
+Cell = tuple[int, int]
+EMPTY, WALL = -1, -2
+
+
+class Numberlink:
+    def __init__(self, width: int, height: int,
+                 pairs: Mapping[str, tuple[Cell, Cell]],
+                 walls: Iterable[Cell] = (), fill: bool = True):
+        self.width, self.height = width, height
+        self.walls = frozenset(walls)
+        self.pairs = {str(k): (tuple(a), tuple(b)) for k, (a, b) in pairs.items()}
+        self.fill = fill
+        seen: set = set()
+        for label, ends in self.pairs.items():
+            if gridfmt._INT.match(label):
+                raise ValueError(f"label {label!r} looks like a number")
+            for c in ends:
+                if not (0 <= c[0] < width and 0 <= c[1] < height):
+                    raise ValueError(f"endpoint {c} of {label!r} is off the grid")
+                if c in self.walls:
+                    raise ValueError(f"endpoint {c} of {label!r} is a wall")
+                if c in seen:
+                    raise ValueError(f"two endpoints share cell {c}")
+                seen.add(c)
+
+    # ---- text -----------------------------------------------------------
+    @classmethod
+    def from_text(cls, text: str, fill: bool = True) -> "Numberlink":
+        rows = gridfmt.parse(text)
+        ends: dict[str, list] = {}
+        walls = set()
+        for y, row in enumerate(rows):
+            for x, cell in enumerate(row):
+                if cell is gridfmt.WALL:
+                    walls.add((x, y))
+                elif cell is not gridfmt.OPEN:
+                    ends.setdefault(cell, []).append((x, y))
+        for label, cells in ends.items():
+            if len(cells) != 2:
+                raise ValueError(f"label {label!r} needs exactly two endpoints, has {len(cells)}")
+        return cls(len(rows[0]), len(rows), {k: (v[0], v[1]) for k, v in ends.items()},
+                   walls, fill)
+
+    def to_text(self) -> str:
+        rows = [[gridfmt.WALL if (x, y) in self.walls else gridfmt.OPEN
+                 for x in range(self.width)] for y in range(self.height)]
+        for label, (a, b) in self.pairs.items():
+            rows[a[1]][a[0]] = label
+            rows[b[1]][b[0]] = label
+        return gridfmt.format(rows)
+
+    @property
+    def open_cells(self) -> int:
+        return self.width * self.height - len(self.walls)
+
+    # ---- solving --------------------------------------------------------
+    def solutions(self, limit: int | None = None,
+                  stats: SearchStats | None = None) -> Iterator[dict[str, list[Cell]]]:
+        """Yield distinct solutions (distinct paths), at most ``limit``."""
+        stats = stats if stats is not None else SearchStats()
+        w, h = self.width, self.height
+        n = w * h
+        nbrs = []
+        for i in range(n):
+            x, y = i % w, i // w
+            nbrs.append([j for j, ok in ((i - w, y > 0), (i + w, y < h - 1),
+                                         (i - 1, x > 0), (i + 1, x < w - 1)) if ok])
+        owner = [EMPTY] * n
+        for x, y in self.walls:
+            owner[y * w + x] = WALL
+        labels = list(self.pairs)
+        K = len(labels)
+        ends = []          # ends[k] = [tip grown from endpoint a, tip grown from b]
+        halves = []        # halves[k] = [cells from a, cells from b]
+        for k, label in enumerate(labels):
+            (ax, ay), (bx, by) = self.pairs[label]
+            a, b = ay * w + ax, by * w + bx
+            owner[a] = owner[b] = k
+            ends.append([a, b])
+            halves.append([[a], [b]])
+        active = set(range(K))
+        empty = [sum(1 for v in owner if v == EMPTY)]
+        fill = self.fill
+        found = [0]
+
+        def feasible() -> bool:
+            comp = [-1] * n
+            ncomp = 0
+            for s in range(n):
+                if owner[s] == EMPTY and comp[s] < 0:
+                    comp[s] = ncomp
+                    stack = [s]
+                    while stack:
+                        c = stack.pop()
+                        for d in nbrs[c]:
+                            if owner[d] == EMPTY and comp[d] < 0:
+                                comp[d] = ncomp
+                                stack.append(d)
+                    ncomp += 1
+            # A pair's remaining path lies inside ONE empty region (or none, if
+            # its tips touch), so it can serve at most one region.
+            options: dict[int, list[int]] = {}
+            for k in active:
+                p, q = ends[k]
+                touching = q in nbrs[p]
+                both = ({comp[d] for d in nbrs[p] if owner[d] == EMPTY}
+                        & {comp[d] for d in nbrs[q] if owner[d] == EMPTY})
+                if not both and not touching:
+                    return False
+                options[k] = sorted(both)
+            if not fill:
+                return True
+            if ncomp > len(active):
+                return False
+            # Every region needs its own pair: a bipartite matching (Hall).
+            match: dict[int, int] = {}          # pair -> region
+            by_region: dict[int, list[int]] = {}
+            for k, regions in options.items():
+                for r in regions:
+                    by_region.setdefault(r, []).append(k)
+            owner_of: dict[int, int] = {}       # region -> pair
+
+            def augment(r: int, seen: set) -> bool:
+                for k in by_region.get(r, ()):
+                    if k in seen:
+                        continue
+                    seen.add(k)
+                    if k not in match or augment(match[k], seen):
+                        match[k] = r
+                        owner_of[r] = k
+                        return True
+                return False
+
+            for r in range(ncomp):
+                if not augment(r, set()):
+                    return False              # an empty region nobody can fill
+            tips = set()
+            for k in active:
+                tips.update(ends[k])
+            for c in range(n):
+                if owner[c] == EMPTY:
+                    exits = 0
+                    for d in nbrs[c]:
+                        if owner[d] == EMPTY or d in tips:
+                            exits += 1
+                    if exits < 2:
+                        return False          # a dead-end cell
+            return True
+
+        def finish() -> dict[str, list[Cell]]:
+            out = {}
+            for k in range(K):
+                cells = halves[k][0] + halves[k][1][::-1]
+                out[labels[k]] = [(i % w, i // w) for i in cells]
+            return out
+
+        JOIN = -1
+
+        def search(depth: int) -> Iterator[dict]:
+            stats.visit(depth)
+            if not active:
+                if not fill or empty[0] == 0:
+                    found[0] += 1
+                    stats.solutions += 1
+                    yield finish()
+                return
+            if not feasible():
+                return
+            best = None
+            for k in sorted(active):
+                p, q = ends[k]
+                touching = q in nbrs[p]
+                for side, tip in ((0, p), (1, q)):
+                    moves = [JOIN] if touching else []
+                    moves += [d for d in nbrs[tip] if owner[d] == EMPTY]
+                    if not moves:
+                        return
+                    if best is None or len(moves) < len(best[2]):
+                        best = (k, side, moves)
+                if len(best[2]) == 1:
+                    break
+            k, side, moves = best
+            if len(moves) > 1:
+                # Hug walls and other paths first: it finds answers sooner.
+                moves.sort(key=lambda d: -1 if d == JOIN else
+                           sum(1 for e in nbrs[d] if owner[e] == EMPTY))
+            branching = len(moves) > 1
+            if branching:
+                stats.guesses += 1
+            nd = depth + 1 if branching else depth
+            for d in moves:
+                if d == JOIN:
+                    active.discard(k)
+                    yield from search(nd)
+                    active.add(k)
+                else:
+                    prev = ends[k][side]
+                    owner[d] = k
+                    ends[k][side] = d
+                    halves[k][side].append(d)
+                    empty[0] -= 1
+                    yield from search(nd)
+                    empty[0] += 1
+                    halves[k][side].pop()
+                    ends[k][side] = prev
+                    owner[d] = EMPTY
+                if limit is not None and found[0] >= limit:
+                    return
+
+        yield from search(0)
+
+    def solve(self):
+        return next(self.solutions(limit=1), None)
+
+    def count(self, limit: int | None = 2) -> int:
+        return sum(1 for _ in self.solutions(limit))
+
+    def rate(self) -> Rating:
+        stats = SearchStats()
+        for _ in self.solutions(limit=2, stats=stats):
+            pass
+        return Rating.from_stats(stats, size=self.open_cells)
+
+    def check(self, solution: Mapping[str, list[Cell]]) -> list[str]:
+        """Problems with a proposed solution ([] means it is valid)."""
+        problems = []
+        used: dict[Cell, str] = {}
+        for label, (a, b) in self.pairs.items():
+            path = [tuple(c) for c in solution.get(label, [])]
+            if not path:
+                problems.append(f"{label}: no path")
+                continue
+            if {path[0], path[-1]} != {a, b}:
+                problems.append(f"{label}: path does not join its endpoints")
+            for p, q in zip(path, path[1:]):
+                if abs(p[0] - q[0]) + abs(p[1] - q[1]) != 1:
+                    problems.append(f"{label}: step {p}->{q} is not to a neighbour")
+            for c in path:
+                if not (0 <= c[0] < self.width and 0 <= c[1] < self.height):
+                    problems.append(f"{label}: {c} is off the grid")
+                elif c in self.walls:
+                    problems.append(f"{label}: {c} is a wall")
+                if c in used:
+                    problems.append(f"{label}: {c} already used by {used[c]}")
+                used[c] = label
+        extra = set(solution) - set(self.pairs)
+        if extra:
+            problems.append(f"unknown labels {sorted(extra)}")
+        if self.fill and len(used) != self.open_cells:
+            problems.append(f"{self.open_cells - len(used)} open cells unused")
+        return problems
+
+    def render(self, solution=None, color: bool = False) -> str:
+        """Endpoints in upper case, path cells in lower case, walls as #."""
+        grid = [["#" if (x, y) in self.walls else "." for x in range(self.width)]
+                for y in range(self.height)]
+        index = {label: k for k, label in enumerate(self.pairs)}
+        for label, path in (solution or {}).items():
+            for x, y in path:
+                grid[y][x] = _paint(label[0].lower(), index[label], color)
+        for label, (a, b) in self.pairs.items():
+            for x, y in (a, b):
+                grid[y][x] = _paint(label[0].upper(), index[label], color)
+        return "\n".join(" ".join(r) for r in grid)
+
+
+_COLORS = ["\033[91m", "\033[92m", "\033[93m", "\033[94m", "\033[95m", "\033[96m",
+           "\033[31m", "\033[32m", "\033[33m", "\033[34m", "\033[35m", "\033[36m"]
+
+
+def _paint(ch: str, k: int, color: bool) -> str:
+    return f"{_COLORS[k % len(_COLORS)]}{ch}\033[0m" if color else ch
+
+
+def _touches(p: list[Cell], q: list[Cell], end: Cell, nb: Cell) -> bool:
+    """Would joining p (at ``end``) to q (at ``nb``) make the path touch itself?"""
+    small, big = (p, set(q)) if len(p) <= len(q) else (q, set(p))
+    for x, y in small:
+        for c in ((x + 1, y), (x, y + 1), (x - 1, y), (x, y - 1)):
+            if c in big and {c, (x, y)} != {end, nb}:
+                return True
+    return False
+
+
+def random_cover(rng: random.Random, width: int, height: int, n_paths: int,
+                 walls: Iterable[Cell] = (), min_len: int = 3,
+                 max_tries: int = 500, slack: int = 0) -> list[list[Cell]] | None:
+    """A random partition of the open cells into ``n_paths`` simple paths.
+
+    Starts with every cell as its own path and joins adjacent path ends at
+    random until ``n_paths`` remain (or up to ``n_paths + slack`` when no
+    join is left). A join is skipped if the merged path
+    would run alongside itself: such a path can be rerouted inside its own
+    cells, so the puzzle could never have a unique answer.
+    """
+    walls = set(walls)
+    cells = [(x, y) for y in range(height) for x in range(width) if (x, y) not in walls]
+    for _ in range(max_tries):
+        paths = {i: [c] for i, c in enumerate(cells)}
+        where = {c: i for i, c in enumerate(cells)}
+        while len(paths) > n_paths:
+            joins = []
+            for i, p in paths.items():
+                for end in {p[0], p[-1]}:
+                    x, y = end
+                    for nb in ((x + 1, y), (x, y + 1), (x - 1, y), (x, y - 1)):
+                        j = where.get(nb)
+                        if j is not None and j != i:
+                            q = paths[j]
+                            if (nb == q[0] or nb == q[-1]) and not _touches(p, q, end, nb):
+                                joins.append((end, nb))
+            if not joins:
+                break
+            # Prefer joins involving short paths so lengths even out.
+            joins.sort(key=lambda e: len(paths[where[e[0]]]) + len(paths[where[e[1]]]))
+            end, nb = rng.choice(joins[:max(1, len(joins) // 3)])
+            i, j = where[end], where[nb]
+            p, q = paths.pop(i), paths.pop(j)
+            if p[-1] != end:
+                p.reverse()
+            if q[0] != nb:
+                q.reverse()
+            merged = p + q
+            paths[i] = merged
+            for c in merged:
+                where[c] = i
+        result = list(paths.values())
+        if n_paths <= len(result) <= n_paths + slack and all(len(p) >= min_len for p in result):
+            return result
+    return None
+
+
+def generate(rng: random.Random, width: int, height: int, n_pairs: int,
+             walls: Iterable[Cell] = (), unique: bool = True, min_len: int = 3,
+             max_tries: int = 500, max_nodes: int | None = 5_000,
+             slack: int = 2) -> Numberlink:
+    """A random Flow puzzle built from a random path cover.
+
+    With ``unique=True`` (the default) only puzzles with exactly one solution
+    are returned. Candidates whose uniqueness check needs more than
+    ``max_nodes`` search states are skipped (unique puzzles usually need a
+    few hundred). The puzzle has between ``n_pairs`` and ``n_pairs + slack``
+    pairs: larger grids often cannot be joined down further. Flow-style grids are usually
+    unique with roughly one pair per side cell (7 pairs on 7x7, 9 on 9x9).
+    """
+    walls = set(walls)
+    for _ in range(max_tries):
+        cover = random_cover(rng, width, height, n_pairs, walls, min_len,
+                             max_tries=20, slack=slack)
+        if cover is None:
+            continue
+        pairs = {_label(k): (p[0], p[-1]) for k, p in enumerate(cover)}
+        puzzle = Numberlink(width, height, pairs, walls)
+        if unique:
+            try:
+                n = sum(1 for _ in puzzle.solutions(2, SearchStats(max_nodes=max_nodes)))
+            except SearchBudgetExceeded:
+                continue
+            if n != 1:
+                continue
+        return puzzle
+    raise RuntimeError("no puzzle found; loosen the constraints or raise max_tries")
+
+
+def _label(k: int) -> str:
+    import string
+    return string.ascii_uppercase[k] if k < 26 else f"P{k}"
