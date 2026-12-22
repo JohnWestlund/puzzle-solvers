@@ -64,7 +64,8 @@ Each entry: what, why, how to undo.
 - **What:** without python-sat, unique puzzles over 100 cells raise
   `ImportError`.
 - **Why:** the standard-library uniqueness test did not finish ten 12x12 seeds
-  in 10 minutes. 10x10 works (worst of ten seeds 0.62 s).
+  in 10 minutes. At 10x10 it usually works (10 pairs: worst of 200 seeds 5 s),
+  but with few pairs it can take a minute (6 pairs: median 48 s).
 - **Undo:** remove the check; it will run, very slowly.
 
 ## Step 4: level packs

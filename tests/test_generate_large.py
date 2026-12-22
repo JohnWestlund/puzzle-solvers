@@ -4,11 +4,13 @@ import os
 import random
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
 
 from puzzlesolvers import Numberlink, numberlink_sat
+from puzzlesolvers.cli import numberlink_main
 from puzzlesolvers.numberlink import generate, mixed_cover
 from test_numberlink import brute_colorings, colorings
 
@@ -110,3 +112,37 @@ def test_proof_cannot_hide_a_second_solution():
     assert len(result.solutions) == 4
     solution = p.paths(result.solutions[0])
     assert any("4 solutions" in msg for msg in p.check_proof(solution, result.tree))
+
+
+@pytest.mark.parametrize("args,kw", [
+    ((10, 10, 0), {}), ((10, 10, -3), {}), ((10, 10, 40), {}), ((0, 5, 1), {}),
+    ((10, 10, 10), {"walls": {(1, 0), (0, 1)}}),          # the corner cell is cut off
+    ((10, 10, 33), {}),                                   # fits on paper only
+])
+def test_impossible_requests_fail_quickly(args, kw):
+    start = time.perf_counter()
+    with pytest.raises((ValueError, RuntimeError)):
+        generate(random.Random(0), *args, **kw)
+    assert time.perf_counter() - start < 30
+
+
+@pytest.mark.parametrize("proof", [
+    {"rounds": [5], "end": "solved"}, {"rounds": [None], "end": "solved"}, {"rounds": None},
+    [], {"rounds": [], "branch": "x"},
+])
+def test_a_malformed_proof_is_a_problem_not_a_crash(proof):
+    p = Numberlink.from_text("A,A")
+    assert p.check_proof(p.solve(), proof)
+
+
+def test_a_very_deep_proof_is_a_problem_not_a_crash():
+    proof = {"rounds": [], "end": "solved"}
+    for _ in range(5000):
+        proof = {"rounds": [], "branch": 1, "true": proof, "false": proof}
+    p = Numberlink.from_text("A,A")
+    assert p.check_proof(p.solve(), proof)
+
+
+def test_cli_reports_an_impossible_request(capsys):
+    assert numberlink_main(["--generate", "10x10", "--pairs", "40"]) == 1
+    assert "error:" in capsys.readouterr().err

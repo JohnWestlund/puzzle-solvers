@@ -322,5 +322,8 @@ def check(model: Model, tree: dict) -> list[list[int]]:
         else:
             raise ProofError("proof node has no ending")
 
-    node(tree, not pos.start())
+    try:
+        node(tree, not pos.start())
+    except (TypeError, KeyError, RecursionError) as error:
+        raise ProofError(f"malformed proof: {error!r}") from None
     return solutions

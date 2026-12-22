@@ -61,7 +61,12 @@ def numberlink_main(argv: list[str] | None = None, prog: str | None = None) -> i
 
     if args.generate:
         w, h = args.generate
-        puzzle = generate_numberlink(random.Random(args.seed), w, h, args.pairs or w)
+        try:
+            puzzle = generate_numberlink(random.Random(args.seed), w, h,
+                                         w if args.pairs is None else args.pairs)
+        except (RuntimeError, ValueError, ImportError) as error:
+            print(f"error: {error}", file=sys.stderr)
+            return 1
         print(f"Puzzle: {puzzle.to_text()}")
     else:
         puzzle = Numberlink.from_text(args.grid, fill=not args.no_fill)

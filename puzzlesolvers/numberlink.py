@@ -566,6 +566,32 @@ LARGE = 81
 LARGE_NEEDS_SAT = 100
 
 
+#: Path covers that may fail in a row before the request is called impossible.
+GIVE_UP = 10
+
+
+def _check_request(width: int, height: int, n_pairs: int, walls: set, min_len: int) -> None:
+    """Refuse at once what no amount of trying could produce."""
+    if width < 1 or height < 1:
+        raise ValueError("the grid needs a width and a height of at least 1")
+    if n_pairs < 1:
+        raise ValueError("need at least one pair")
+    open_cells = {(x, y) for y in range(height) for x in range(width)} - walls
+    if n_pairs * max(min_len, 2) > len(open_cells):
+        raise ValueError(f"{n_pairs} pairs need {n_pairs * max(min_len, 2)} open cells, "
+                         f"there are {len(open_cells)}")
+    while open_cells:                   # every walled-off area needs room for a path
+        area = [open_cells.pop()]
+        for x, y in area:
+            for nb in ((x + 1, y), (x, y + 1), (x - 1, y), (x, y - 1)):
+                if nb in open_cells:
+                    open_cells.remove(nb)
+                    area.append(nb)
+        if len(area) < max(min_len, 2):
+            raise ValueError(f"the walls cut off an area of {len(area)} cells, too small "
+                             "for a path")
+
+
 def generate(rng: random.Random, width: int, height: int, n_pairs: int,
              walls: Iterable[Cell] = (), unique: bool = True, min_len: int = 3,
              max_tries: int = 500, max_nodes: int | None = 5_000,
@@ -587,14 +613,21 @@ def generate(rng: random.Random, width: int, height: int, n_pairs: int,
     """
     walls = set(walls)
     cells = width * height - len(walls)
+    _check_request(width, height, n_pairs, walls, min_len)
     if cells > LARGE:
         if unique and cells > LARGE_NEEDS_SAT and not numberlink_sat.available():
             raise ImportError(f"unique puzzles over {LARGE_NEEDS_SAT} cells need "
                               "python-sat: pip install python-sat")
+        failed = 0
         for _ in range(max_tries):
             cover = mixed_cover(rng, width, height, n_pairs, walls, min_len, slack)
             if cover is None:
+                failed += 1
+                if failed >= GIVE_UP:
+                    raise RuntimeError(f"cannot cut this grid into {n_pairs} paths of at "
+                                       f"least {min_len} cells; ask for fewer pairs")
                 continue
+            failed = 0
             puzzle = Numberlink(width, height,
                                 {_label(k): (p[0], p[-1]) for k, p in enumerate(cover)}, walls)
             if not unique or puzzle.is_unique():
