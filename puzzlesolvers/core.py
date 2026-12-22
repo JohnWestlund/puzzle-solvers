@@ -64,6 +64,12 @@ class Rating:
                    max_guess_depth=stats.max_guess_depth, size=size)
 
 
+def is_cell(value) -> bool:
+    """Whether a value from a solution is a grid cell: a pair of whole numbers."""
+    return (isinstance(value, (tuple, list)) and len(value) == 2
+            and all(isinstance(v, int) and not isinstance(v, bool) for v in value))
+
+
 class Puzzle(Protocol):
     """The interface every puzzle type implements."""
 

@@ -27,6 +27,7 @@ import random
 from typing import Callable, Sequence
 
 from . import certify, difficulty, numberlink, tiling
+from .core import is_cell
 from .numberlink import Numberlink
 from .tiling import PENTOMINOES, TETROMINOES, Tiling
 
@@ -46,10 +47,26 @@ def load_puzzle(kind: str, spec: dict):
 
 
 def load_solution(kind: str, data):
-    """A level's ``solution`` entry in the form the puzzle's methods use."""
+    """A level's ``solution`` entry in the form the puzzle's methods use.
+    Anything but whole-number cells raises ValueError."""
+    def cells(items):
+        if not isinstance(items, list) or not all(map(is_cell, items)):
+            raise ValueError("a solution cell is not a pair of whole numbers")
+        return [tuple(c) for c in items]
+
     if kind == "numberlink":
-        return {label: [tuple(c) for c in path] for label, path in data.items()}
-    return [(name, frozenset(map(tuple, cells))) for name, cells in data]
+        if not isinstance(data, dict):
+            raise ValueError("the solution is not a mapping from labels to paths")
+        return {label: cells(path) for label, path in data.items()}
+    if not isinstance(data, list):
+        raise ValueError("the solution is not a list of placements")
+    out = []
+    for name, placed in data:
+        placed = cells(placed)
+        if len(set(placed)) != len(placed):
+            raise ValueError("a placement lists a cell twice")
+        out.append((name, frozenset(placed)))
+    return out
 
 
 def _dump_solution(kind: str, solution):
@@ -59,7 +76,7 @@ def _dump_solution(kind: str, solution):
 
 
 def _make_numberlink(rng, width: int, height: int, pairs: int | None) -> dict:
-    n = pairs or round((width + height) / 2)
+    n = round((width + height) / 2) if pairs is None else pairs
     return {"grid": numberlink.generate(rng, width, height, n).to_text()}
 
 
@@ -95,18 +112,35 @@ def build(kind: str, sizes: Sequence[tuple[int, int]], count: int, seed: int,
         raise ValueError(f"type must be one of {TYPES}")
     if count < 1 or not sizes:
         raise ValueError("need at least one size and a count of 1 or more")
+    if kind == "numberlink":
+        if holes is not None or pentominoes:
+            raise ValueError("holes and pentominoes apply to tiling only")
+        if pairs is not None and pairs < 1:
+            raise ValueError("need at least one pair")
+    else:
+        if pairs is not None:
+            raise ValueError("pairs apply to numberlink only")
+        if holes is not None and not all(0 <= holes < w * h for w, h in sizes):
+            raise ValueError("holes must be 0 or more and fewer than the squares of the board")
     levels, seen = [], set()
     for width, height in dict.fromkeys(sizes):
-        made = attempt = 0
+        made = attempt = failed = 0
         while made < count:
             if attempt >= 5 * count + 20:
                 raise RuntimeError(f"{width}x{height}: only {made} different puzzles found")
             rng = random.Random(f"{seed}:{kind}:{width}x{height}:{attempt}")
             attempt += 1
-            if kind == "numberlink":
-                spec = _make_numberlink(rng, width, height, pairs)
-            else:
-                spec = _make_tiling(rng, width, height, holes, pentominoes)
+            try:
+                if kind == "numberlink":
+                    spec = _make_numberlink(rng, width, height, pairs)
+                else:
+                    spec = _make_tiling(rng, width, height, holes, pentominoes)
+            except RuntimeError as error:
+                failed += 1             # one unlucky seed; three in a row is the request
+                if failed >= 3:
+                    raise RuntimeError(str(error) if kind == "tiling" else f"{width}x{height}: {error}") from None
+                continue
+            failed = 0
             key = json.dumps(spec, sort_keys=True)
             if key in seen:
                 continue
@@ -147,26 +181,51 @@ def dumps(pack: dict) -> str:
     return "{\n" + head + '"levels":[\n' + levels + "\n]}\n"
 
 
+def _fits(puzzle, size: str) -> bool:
+    """Whether a puzzle is the size its level says."""
+    width, height = map(int, size.split("x"))
+    if isinstance(puzzle, Numberlink):
+        return (puzzle.width, puzzle.height) == (width, height)
+    xs, ys = zip(*puzzle.board)         # holes may trim the board's outline
+    return max(xs) - min(xs) < width and max(ys) - min(ys) < height
+
+
 def verify(pack: dict) -> list[str]:
-    """Problems with a pack ([] if every level is valid, provably unique and in
-    order). Ratings are read, not recomputed. Needs only the standard library."""
+    """Problems with a pack ([] if it holds the levels it says it does, each
+    valid, provably unique, different from the others and in order). Ratings
+    are read, not recomputed. Needs only the standard library."""
     problems = []
+    unreadable = (ValueError, KeyError, TypeError, AttributeError, IndexError, RecursionError)
     try:
         if pack["format"] != FORMAT or pack["version"] != VERSION:
             return ["not a level pack this version understands"]
         kind, levels = pack["type"], pack["levels"]
+        if kind not in TYPES:
+            return [f"unknown puzzle type {kind!r}"]
+        sizes, count = pack["sizes"], pack["count"]
+        if not isinstance(levels, list) or not levels:
+            return ["the pack has no levels"]
+        if sorted(level["size"] for level in levels) != sorted(sizes * count):
+            problems.append(f"the pack does not hold {count} levels of each of {sizes}")
+        seen = set()
         for number, level in enumerate(levels, 1):
             if level["level"] != number:
                 problems.append(f"level {number}: numbered {level['level']}")
             try:
+                key = json.dumps(level["puzzle"], sort_keys=True)
+                if key in seen:
+                    problems.append(f"level {number}: the same puzzle as an earlier level")
+                seen.add(key)
                 puzzle = load_puzzle(kind, level["puzzle"])
+                if not _fits(puzzle, level["size"]):
+                    problems.append(f"level {number}: the puzzle is not {level['size']}")
                 solution = load_solution(kind, level["solution"])
                 found = certify.verify(puzzle, solution, level["proof"])
-            except (ValueError, KeyError, TypeError) as error:
+            except unreadable as error:
                 found = [f"unreadable: {error!r}"]
             problems += [f"level {number}: {p}" for p in found]
         if [_order(level) for level in levels] != sorted(_order(level) for level in levels):
             problems.append("levels are not ordered easiest first")
-    except (KeyError, TypeError, ValueError) as error:
+    except unreadable as error:
         problems.append(f"malformed pack: {error!r}")
     return problems

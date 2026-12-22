@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import random
 import sys
 
@@ -159,6 +160,9 @@ def pack_main(argv: list[str] | None = None, prog: str | None = None) -> int:
     args = ap.parse_args(argv)
     if not numberlink_sat.available():
         ap.error("level packs need python-sat: pip install python-sat")
+    folder = os.path.dirname(os.path.abspath(args.output))
+    if not os.path.isdir(folder) or os.path.isdir(args.output):
+        ap.error(f"cannot write {args.output}")          # before the slow part
     try:
         made = pack.build(args.type, args.sizes, args.count, args.seed, pairs=args.pairs,
                           holes=args.holes, pentominoes=args.pentominoes,
@@ -166,8 +170,12 @@ def pack_main(argv: list[str] | None = None, prog: str | None = None) -> int:
     except (RuntimeError, ValueError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
-    with open(args.output, "w", encoding="utf-8", newline="\n") as out:
-        out.write(pack.dumps(made))
+    try:
+        with open(args.output, "w", encoding="utf-8", newline="\n") as out:
+            out.write(pack.dumps(made))
+    except OSError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
     print(f"Wrote {len(made['levels'])} levels to {args.output}")
     return 0
 
@@ -180,7 +188,7 @@ def check_pack_main(argv: list[str] | None = None, prog: str | None = None) -> i
     try:
         with open(args.file, encoding="utf-8") as handle:
             loaded = json.load(handle)
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, RecursionError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
     problems = pack.verify(loaded)
