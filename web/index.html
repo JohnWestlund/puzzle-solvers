@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Draw a Numberlink or tiling puzzle and solve it in your browser. See whether it has only one answer.">
+<meta name="color-scheme" content="light dark">
+<title>Puzzle solver: Numberlink and tiling</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header>
+  <h1>Puzzle solver</h1>
+  <p>Draw a puzzle, solve it, and see whether there is only one answer.
+     Everything runs on your device.</p>
+</header>
+
+<noscript><p class="notice">This page needs JavaScript to draw and solve puzzles.</p></noscript>
+
+<main>
+  <section class="draw" aria-labelledby="draw-heading">
+    <h2 id="draw-heading">Puzzle</h2>
+
+    <fieldset class="row">
+      <legend>Type</legend>
+      <label><input type="radio" name="type" value="numberlink" checked> Numberlink</label>
+      <label><input type="radio" name="type" value="tiling"> Tiling</label>
+    </fieldset>
+
+    <div class="row">
+      <label for="width">Width</label>
+      <input type="number" id="width" min="1" max="30" step="1" inputmode="numeric">
+      <label for="height">Height</label>
+      <input type="number" id="height" min="1" max="30" step="1" inputmode="numeric">
+      <button type="button" id="clear">Clear grid</button>
+    </div>
+
+    <div class="row">
+      <label for="example">Example</label>
+      <select id="example"></select>
+      <button type="button" id="load-example">Load</button>
+    </div>
+
+    <fieldset class="row" id="tools-numberlink">
+      <legend>Draw with</legend>
+      <label><input type="radio" name="tool" value="letter" checked> Letters</label>
+      <label><input type="radio" name="tool" value="wall"> Walls</label>
+      <label><input type="radio" name="tool" value="erase"> Eraser</label>
+      <label class="apart"><input type="checkbox" id="fill" checked> Paths must use every square</label>
+    </fieldset>
+
+    <p class="hint" id="grid-help"></p>
+
+    <div class="grid-scroll">
+      <div id="grid" class="grid" role="grid" aria-labelledby="draw-heading"
+           aria-describedby="grid-help"></div>
+    </div>
+
+    <fieldset id="tools-tiling" hidden>
+      <legend>Pieces</legend>
+      <div class="row">
+        <label><input type="checkbox" id="rotate" checked> Pieces may turn</label>
+        <label><input type="checkbox" id="reflect"> Pieces may flip over</label>
+      </div>
+      <div class="row">
+        <label for="preset">Shape</label>
+        <select id="preset"></select>
+        <button type="button" id="add-piece">Add piece</button>
+        <button type="button" id="clear-pieces">Remove all</button>
+      </div>
+      <p class="hint" id="area" role="status"></p>
+      <ul id="pieces" class="pieces" aria-label="Pieces"></ul>
+    </fieldset>
+
+    <p id="size-warning" class="notice" hidden></p>
+
+    <div class="row actions">
+      <button type="button" id="solve" class="primary" disabled>Solve</button>
+      <button type="button" id="cancel" disabled>Cancel</button>
+      <span id="engine" class="hint" role="status">Loading the solver…</span>
+    </div>
+  </section>
+
+  <section class="result" aria-labelledby="result-heading">
+    <h2 id="result-heading">Result</h2>
+    <p id="status" class="status" role="status" aria-live="polite">Nothing solved yet.</p>
+    <p id="rating" role="status" aria-live="polite"></p>
+    <pre id="solution-text" tabindex="0" aria-label="Solution as text" hidden></pre>
+
+    <h2 id="text-heading">Text and link</h2>
+    <label for="text">Puzzle as text (the same format as the command line)</label>
+    <textarea id="text" rows="4" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+    <p id="paste-error" class="error" role="alert"></p>
+    <div class="row">
+      <button type="button" id="use-text">Draw this text</button>
+      <button type="button" id="copy-text">Copy text</button>
+      <button type="button" id="copy-link">Copy link</button>
+    </div>
+    <p id="copied" class="hint" role="status"></p>
+  </section>
+</main>
+
+<footer>
+  <p>No accounts, cookies or analytics. Your puzzle stays on your device; a shared link carries it
+     after the <code>#</code>, which browsers do not send to the server.</p>
+  <p><a href="licences/index.html">Licences</a></p>
+</footer>
+</body>
+</html>

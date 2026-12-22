@@ -1,0 +1,149 @@
+:root {
+  color-scheme: light dark;
+  --bg: #ffffff;
+  --fg: #16181d;
+  --muted: #555b66;
+  --line: #8a909c;
+  --panel: #f3f4f6;
+  --wall: #3a3f4a;
+  --accent: #1d4ed8;
+  --accent-fg: #ffffff;
+  --error: #a4001d;
+  --notice: #fff4ce;
+  --notice-fg: #4a3800;
+  --cell: 2.75rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #121418;
+    --fg: #e8eaee;
+    --muted: #a8aebb;
+    --line: #6b7280;
+    --panel: #1c1f26;
+    --wall: #c3c8d2;
+    --accent: #8ab4ff;
+    --accent-fg: #0b1020;
+    --error: #ff9ca8;
+    --notice: #3d3210;
+    --notice-fg: #ffe9a8;
+  }
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+  margin: 0 auto;
+  max-width: 72rem;
+  padding: 1rem;
+  background: var(--bg);
+  color: var(--fg);
+  font: 1rem/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+h1 { margin: 0 0 .25rem; font-size: 1.6rem; }
+h2 { font-size: 1.15rem; margin: 1rem 0 .5rem; }
+header p, footer p { margin: .25rem 0; color: var(--muted); }
+footer { margin-top: 2rem; font-size: .9rem; }
+a { color: var(--accent); }
+
+main { display: grid; gap: 1rem 2rem; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 60rem) {
+  main { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; }
+}
+
+fieldset { border: 1px solid var(--line); border-radius: .5rem; margin: 0 0 .75rem; padding: .25rem .75rem .5rem; min-width: 0; }
+legend { padding: 0 .25rem; font-weight: 600; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; margin: 0 0 .75rem; }
+fieldset .row { margin: .25rem 0; }
+.apart { margin-inline-start: auto; }
+
+button, select, input, textarea { font: inherit; color: inherit; }
+button, select, input[type="number"] {
+  min-height: 2.5rem;
+  border: 1px solid var(--line);
+  border-radius: .4rem;
+  background: var(--panel);
+  padding: .35rem .75rem;
+}
+input[type="number"] { width: 5rem; }
+input[type="radio"], input[type="checkbox"] { width: 1.15rem; height: 1.15rem; vertical-align: -.2rem; }
+fieldset label { display: inline-block; padding: .35rem 0; }
+button { cursor: pointer; }
+button:disabled { cursor: default; opacity: .5; }
+button.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); font-weight: 600; min-width: 7rem; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+textarea { width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: .4rem; padding: .5rem; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .9rem; }
+pre { overflow: auto; background: var(--panel); border-radius: .4rem; padding: .75rem; max-height: 24rem; line-height: 1.2; }
+.hint { color: var(--muted); font-size: .9rem; margin: .25rem 0 .5rem; }
+.notice { background: var(--notice); color: var(--notice-fg); border-radius: .4rem; padding: .5rem .75rem; }
+.error { color: var(--error); margin: .25rem 0; font-weight: 600; }
+.status { font-size: 1.15rem; font-weight: 600; margin: .25rem 0; }
+
+/* The grid: square cells that shrink to fit, down to a size one can still tap. */
+.grid-scroll { overflow: auto; max-width: 100%; padding: 3px; margin-bottom: .75rem; }
+.grid { display: inline-block; border-top: 1px solid var(--line); border-left: 1px solid var(--line); user-select: none; -webkit-user-select: none; }
+.grid-row { display: flex; }
+.cell {
+  position: relative;
+  width: var(--cell);
+  height: var(--cell);
+  border: 0 solid var(--line);
+  border-right-width: 1px;
+  border-bottom-width: 1px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: calc(var(--cell) * .42);
+  cursor: pointer;
+  overflow: hidden;
+  touch-action: manipulation;
+}
+.grid.painting .cell { touch-action: none; }
+.cell:focus-visible { outline-offset: -3px; z-index: 2; }
+.cell.wall { background: var(--wall); }
+.cell.hole { background: repeating-linear-gradient(45deg, var(--panel) 0 4px, var(--line) 4px 6px); }
+.cell .end { position: relative; z-index: 1; width: 76%; height: 76%; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--colour, var(--fg)); color: var(--ink, var(--bg)); }
+.cell .through { position: relative; z-index: 1; font-size: calc(var(--cell) * .3); color: var(--fg); background: var(--bg); border-radius: .25em; padding: 0 .2em; line-height: 1.1; }
+.cell .arm { position: absolute; background: var(--colour); }
+.cell .arm.n { left: 36%; width: 28%; top: 0; height: 64%; }
+.cell .arm.s { left: 36%; width: 28%; bottom: 0; height: 64%; }
+.cell .arm.w { top: 36%; height: 28%; left: 0; width: 64%; }
+.cell .arm.e { top: 36%; height: 28%; right: 0; width: 64%; }
+/* Tiling: a piece is one colour with its letter; app.js outlines each one. */
+.cell.placed { background: var(--colour); color: var(--ink); }
+
+/* Twelve colours; letters are shown too, so colour is never the only clue. */
+.c0 { --colour: #d73027; --ink: #fff; }
+.c1 { --colour: #1a7f37; --ink: #fff; }
+.c2 { --colour: #1f5fbf; --ink: #fff; }
+.c3 { --colour: #f2c200; --ink: #111; }
+.c4 { --colour: #8e44ad; --ink: #fff; }
+.c5 { --colour: #e66a00; --ink: #111; }
+.c6 { --colour: #00a3b4; --ink: #111; }
+.c7 { --colour: #d6337c; --ink: #fff; }
+.c8 { --colour: #7a4b1e; --ink: #fff; }
+.c9 { --colour: #86b817; --ink: #111; }
+.c10 { --colour: #5b6270; --ink: #fff; }
+.c11 { --colour: #f29ac0; --ink: #111; }
+
+.pieces { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .75rem; }
+.piece { border: 1px solid var(--line); border-radius: .5rem; padding: .5rem; }
+.piece-title { font-weight: 600; margin: 0 0 .25rem; }
+.piece-grid { display: inline-grid; gap: 2px; max-width: 100%; overflow: auto; padding: 3px; }
+.piece-grid button { width: 1.75rem; height: 1.75rem; min-height: 0; padding: 0; border-radius: .2rem; }
+.piece-grid button[aria-pressed="true"] { background: var(--colour); border-color: var(--fg); }
+.piece .row { margin: .35rem 0 0; gap: .35rem; }
+.piece input[type="number"] { width: 4rem; min-height: 2rem; }
+.piece button.remove { min-height: 2rem; padding: .2rem .5rem; }
+
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+@media (forced-colors: active) {
+  .cell.wall, .cell .arm, .piece-grid button[aria-pressed="true"] { background: CanvasText; }
+  .cell.hole { border-style: dashed; }
+  .cell .end { border: 2px solid CanvasText; }
+}
