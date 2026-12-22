@@ -143,6 +143,15 @@ type (0 guesses means forced moves alone solve it); it is not a scale across
 types. Above about 9x9 it stops being useful; see
 [docs/RATING.md](docs/RATING.md).
 
+## Web page
+
+`web/` is a static page where you draw a Numberlink or tiling puzzle and solve
+it in the browser with this library. `python tools/build_web.py` writes it to
+`dist/web/`. See [docs/WEB.md](docs/WEB.md).
+
+The library includes a small SAT solver of its own for places without
+python-sat, such as the page: `--backend builtin`.
+
 ## Tests
 
 ```

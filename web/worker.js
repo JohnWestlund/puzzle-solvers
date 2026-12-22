@@ -1,11 +1,17 @@
 // Runs the puzzlesolvers library in Pyodide, away from the page's own thread.
 import { loadPyodide } from "./vendor/pyodide/pyodide.mjs";
 
-// The WebAssembly is shipped compressed, so the download is small on any host.
+// The two large files are shipped compressed, so the download is small on any
+// host. Pyodide asks for the plain names; this hands it the unpacked bytes.
+const SQUEEZED = {
+  "pyodide.asm.wasm": "application/wasm",
+  "python_stdlib.zip": "application/zip",
+};
 const plainFetch = self.fetch.bind(self);
 self.fetch = async (input, init) => {
   const url = typeof input === "string" ? input : input.url ?? String(input);
-  if (!url.endsWith("/pyodide.asm.wasm")) return plainFetch(input, init);
+  const type = SQUEEZED[url.slice(url.lastIndexOf("/") + 1)];
+  if (!type) return plainFetch(input, init);
   const response = await plainFetch(`${url}.gz`, init);
   if (!response.ok) return response;
   let bytes = new Uint8Array(await response.arrayBuffer());
@@ -13,7 +19,7 @@ self.fetch = async (input, init) => {
     const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
     bytes = new Uint8Array(await new Response(stream).arrayBuffer());
   }
-  return new Response(bytes, { headers: { "Content-Type": "application/wasm" } });
+  return new Response(bytes, { headers: { "Content-Type": type } });
 };
 
 async function get(path) {

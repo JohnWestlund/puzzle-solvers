@@ -9,7 +9,8 @@ const $ = (id) => document.getElementById(id);
 
 // Larger than this and the browser may take minutes; docs/WEB.md has the timings.
 const NUMBERLINK_WARN = 196;            // open squares (14 x 14)
-const TILING_WARN = 120;                // squares to cover
+const TILING_WARN = 196;                // squares to cover
+const SLOW_AFTER = 10_000;              // ms before a running solve says it may be long
 // Above this many open squares the difficulty is worked out only when asked for.
 const RATE_AT_ONCE = { numberlink: 144, tiling: 48 };
 
@@ -626,7 +627,13 @@ async function solve() {
   showStatus("busy", "Solving…");
   $("cancel").focus({ preventScroll: true });
   const start = performance.now();
+  const slow = setTimeout(() => {
+    if (serial !== id) return;
+    showStatus("busy", "Still working. A puzzle with no solution, or a very large one, can "
+      + "take many minutes in the browser. Cancel works at any time.");
+  }, SLOW_AFTER);
   const reply = await ask(request("solve"));
+  clearTimeout(slow);
   if (serial !== id) return;
   const took = seconds(performance.now() - start);
   if (!reply.ok) {

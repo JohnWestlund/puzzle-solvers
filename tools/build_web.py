@@ -35,7 +35,7 @@ PYSAT = ("https://files.pythonhosted.org/packages/46/3b/ef947338e247a8559e45af8a
          "839eb452b1793d37fa70292297cfec7b8783d04e1bc5ccf06428e4a83b98a0cb")
 
 PAGE = ("index.html", "style.css", "app.js", "grid.js", "examples.js", "worker.js", "icon.svg")
-RUNTIME = ("pyodide.mjs", "pyodide.asm.mjs", "python_stdlib.zip")
+RUNTIME = ("pyodide.mjs", "pyodide.asm.mjs")
 
 # Parts of Python's library the page never imports. Leaving them out makes the
 # download smaller; tests/web/ runs the page in three browser engines without them.
@@ -49,6 +49,23 @@ UNUSED = (
     "encodings/big5", "encodings/cp0", "encodings/cp1", "encodings/cp2", "encodings/cp5",
     "encodings/cp6", "encodings/cp7", "encodings/cp8", "encodings/cp9", "encodings/euc_",
     "encodings/gb", "encodings/iso", "encodings/koi8", "encodings/mac_", "encodings/shift_",
+)
+# Left out as well when the page ships no wheel: nothing in the page imports
+# these, but Pyodide's wheel loader needs some of them.
+UNUSED_WITHOUT_WHEELS = (
+    "_aix_support.py", "_android_support.py", "_apple_support.py", "_ios_support.py",
+    "_markupbase.py", "_osx_support.py", "_pydatetime.py", "_pyio.py", "argparse.py",
+    "asyncio/proactor_events.py", "asyncio/windows_events.py", "bdb.py", "cProfile.py",
+    "calendar.py", "cmd.py", "code.py", "compileall.py", "concurrent/futures/process.py",
+    "configparser.py", "csv.py", "ctypes/", "difflib.py", "email/", "filecmp.py",
+    "fileinput.py", "fractions.py", "getpass.py", "gettext.py", "html/", "http/",
+    "ipaddress.py", "logging/config.py", "logging/handlers.py", "mimetypes.py",
+    "modulefinder.py", "netrc.py", "pickle.py", "platform.py", "plistlib.py", "pprint.py",
+    "profile.py", "pstats.py", "py_compile.py", "pyclbr.py", "pyodide/console.py",
+    "runpy.py", "sched.py", "secrets.py", "shelve.py", "shlex.py", "socketserver.py",
+    "sqlite3/", "statistics.py", "stringprep.py", "symtable.py", "tabnanny.py", "timeit.py",
+    "tomllib/", "trace.py", "tracemalloc.py", "urllib/", "uuid.py", "wave.py", "zipapp.py",
+    "zoneinfo/",
 )
 
 LICENCES = (
@@ -84,13 +101,13 @@ def fetch(url: str, sha256: str) -> bytes:
     return data
 
 
-def make_zip(files: list[tuple[str, bytes]]) -> bytes:
+def make_zip(files: list[tuple[str, bytes]], compress: bool = True) -> bytes:
     """A zip that depends only on the names and contents, in the order given."""
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w") as archive:
         for name, data in files:
             info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
-            info.compress_type = zipfile.ZIP_DEFLATED
+            info.compress_type = zipfile.ZIP_DEFLATED if compress else zipfile.ZIP_STORED
             info.external_attr = 0o644 << 16
             archive.writestr(info, data, compresslevel=9)
     return out.getvalue()
@@ -101,10 +118,16 @@ def library() -> bytes:
     return make_zip([(f"puzzlesolvers/{p.name}", p.read_bytes()) for p in sources])
 
 
-def trimmed_stdlib(data: bytes) -> bytes:
+def trimmed_stdlib(data: bytes, unused: tuple) -> bytes:
+    """Python's library without the unused parts, stored uncompressed: gzip does
+    better on the whole than zip does file by file."""
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         return make_zip([(name, archive.read(name)) for name in archive.namelist()
-                         if not name.startswith(UNUSED)])
+                         if not name.startswith(unused)], compress=False)
+
+
+def squeeze(data: bytes) -> bytes:
+    return gzip.compress(data, compresslevel=9, mtime=0)
 
 
 def licence_index(entries) -> bytes:
@@ -141,10 +164,10 @@ def files_for(engine: str) -> dict[str, bytes]:
 
         for name in RUNTIME:
             out[f"vendor/pyodide/{name}"] = member(name)
-        stdlib = "vendor/pyodide/python_stdlib.zip"
-        out[stdlib] = trimmed_stdlib(out[stdlib])
-        out["vendor/pyodide/pyodide.asm.wasm.gz"] = gzip.compress(
-            member("pyodide.asm.wasm"), compresslevel=9, mtime=0)
+        out["vendor/pyodide/python_stdlib.zip.gz"] = squeeze(
+            trimmed_stdlib(member("python_stdlib.zip"),
+                           UNUSED if engine == "python-sat" else UNUSED + UNUSED_WITHOUT_WHEELS))
+        out["vendor/pyodide/pyodide.asm.wasm.gz"] = squeeze(member("pyodide.asm.wasm"))
         lock = json.loads(member("pyodide-lock.json"))
     lock["packages"] = {}                       # the page installs nothing by name
     out["vendor/pyodide/pyodide-lock.json"] = json.dumps(lock, separators=(",", ":")).encode()

@@ -121,10 +121,13 @@ Each entry: what, why, how to undo.
   JSON in, JSON out, with size limits (30 squares a side, 200 pieces).
 - **What:** Pyodide is pinned to 314.0.8 and downloaded by the build (SHA-256
   checked) rather than committed. The build trims unused modules from Python's
-  library and ships the WebAssembly pre-compressed.
+  library and ships that and the WebAssembly pre-compressed; `web/worker.js`
+  unpacks them.
 - **Why:** smaller repository and download. The browser tests run the trimmed
   copy.
-- **Undo:** `UNUSED` in `tools/build_web.py`.
+- **Undo:** `UNUSED` and `UNUSED_WITHOUT_WHEELS` in `tools/build_web.py`. If
+  the library starts importing one of those modules, the browser tests fail
+  with `ModuleNotFoundError`; take it off the list.
 - **What:** the page has no "use any number of pieces" switch: every piece
   given must be used, as on the command line.
 - **What:** difficulty is worked out automatically up to 144 open squares

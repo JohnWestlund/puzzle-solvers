@@ -1,6 +1,6 @@
 // Download size, load time and how large a puzzle the browser can manage.
 //   python tools/build_web.py && python tests/web/limit_cases.py
-//   node tests/web/measure.mjs load | limits
+//   node tests/web/measure.mjs load | limits [file.json]
 import { createServer } from "node:http";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { extname, join, relative } from "node:path";
@@ -96,7 +96,7 @@ async function load() {
 }
 
 async function limits() {
-  const groups = JSON.parse(readFileSync(new URL("limits.json", import.meta.url)));
+  const groups = JSON.parse(readFileSync(process.argv[3] ?? new URL("limits.json", import.meta.url)));
   const LIMIT = 60_000;
   const { server, address } = await serve();
   const browser = await chromium.launch();

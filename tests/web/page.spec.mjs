@@ -152,6 +152,7 @@ test("Cancel stops a long solve, and the page still works", async ({ page }) => 
   await page.click("#solve");
   await page.waitForTimeout(1500);
   expect(await kind(page)).toBe("busy");
+  await expect(page.locator("#status")).toContainText("Still working", { timeout: 15_000 });
   // the page answers while the solver is busy
   await expect(page.locator("#cancel")).toBeEnabled();
   const before = Date.now();
