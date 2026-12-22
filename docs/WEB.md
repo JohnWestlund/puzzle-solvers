@@ -142,23 +142,23 @@ host does.
 
 | | |
 |---|---|
-| files in `dist/web/` | 25, 6.08 MB |
+| files in `dist/web/` | 26, 6.09 MB |
 | downloaded by a first visit, offline copy included | **4.83 MB** |
 | of which Pyodide's WebAssembly | 3.53 MB |
 | of which Python's library | 0.89 MB |
-| downloaded by a return visit | under 1 KB |
+| downloaded by a return visit | nothing but a check for a new version |
 
 | connection (throttled by the server) | ready to solve, first visit | return visit |
 |---|---|---|
-| none (local) | 2.4 s | 2.4 s |
-| 20 Mbit/s, 40 ms | 5.0 s | 2.4 s |
-| 5 Mbit/s, 100 ms | 10.7 s | 2.4 s |
+| none (local) | 2.4 s | 1.9 s |
+| 20 Mbit/s, 40 ms | 4.0 s | 1.8 s |
+| 5 Mbit/s, 100 ms | 10.2 s | 1.9 s |
 
 The page itself appears at once and can be drawn on while the solver loads.
-The 2.4 s is Python starting up, so a slower processor will take longer.
+Most of the 2 s is Python starting up, so a slower processor will take longer.
 
 What was done to make it small: the unused parts of Python's library are left
-out and the rest is gzipped as a whole (2.0 MB as Pyodide ships it, 0.89 MB
+out and the rest is gzipped as a whole (2.5 MB as Pyodide ships it, 0.89 MB
 here), the WebAssembly is pre-compressed, and python-sat is not shipped. What is
 left is almost all Pyodide itself. A solver rewritten in JavaScript would be far
 smaller, but would be a second solver to maintain.
@@ -166,7 +166,7 @@ smaller, but would be a second solver to maintain.
 ## Ready for visitors
 
 Test names are in `tests/web/page.spec.mjs` unless another file is named. The
-last full run: 184 Python tests passed; 78 browser tests passed and 4 were
+last full run: 184 Python tests passed; 101 browser tests passed and 4 were
 skipped (the screenshot and comparison tests run in some profiles only), across
 Chromium, Firefox, WebKit, an iPhone 13 profile and a Pixel 7 profile.
 
