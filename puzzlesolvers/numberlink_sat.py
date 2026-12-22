@@ -57,16 +57,7 @@ class Model:
             for x, y in puzzle.pairs[label]:
                 self.end_label[y * w + x] = k
 
-        self.edges: list[tuple[int, int]] = []
-        for i in self.cells:
-            x, y = i % w, i // w
-            for j, ok in ((i + 1, x < w - 1), (i + w, y < h - 1)):
-                if not ok or j in walls:
-                    continue
-                a, b = self.end_label.get(i), self.end_label.get(j)
-                if a is not None and b is not None and a != b:
-                    continue            # two different endpoints never join
-                self.edges.append((i, j))
+        self.edges = puzzle.edges()
         self.n_vars = len(self.edges)
         self.at: dict[int, list[int]] = {i: [] for i in self.cells}
         for v, (i, j) in enumerate(self.edges, 1):

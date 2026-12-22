@@ -40,3 +40,29 @@ Each entry: what, why, how to undo.
 - **What:** because the shortcut is shared, the cross-check also runs the SAT
   model without it (`shortcut=False`) on every puzzle it rejects.
 - **Why:** so the shortcut cannot hide a disagreement.
+
+- **What:** after review, the cross-check also compares the two solutions when
+  unique, runs the raw search on parity-rejected grids up to 36 cells, and adds
+  a "crossed" near miss that passes parity. Raw search is not run on bigger
+  rejected grids.
+- **Why:** there it can run for hours; the raw SAT model covers them all.
+- **Undo:** raise `RAW_SEARCH_CELLS` in `tools/crosscheck.py`.
+- **Known limit:** the search backend can take several minutes on some
+  unsolvable 8x8 puzzles without the fill rule (the parity test does not apply
+  to those). SAT answers them in under a second.
+
+## Step 3: large generator
+
+- **What:** above 81 open cells `generate()` uses a new path cover
+  (`mixed_cover`) and keeps drawing until one has a unique solution. Up to 81
+  cells it is unchanged, so old seeds give the same puzzles.
+- **Why:** the old cover could not get down to the wanted number of paths at
+  12x12 and above (no success in 200 tries). Rejection sampling on an exact
+  yes/no verdict also means a seed gives the same puzzle whichever solver
+  answers.
+- **Undo:** remove the `cells > LARGE` branch in `generate()`.
+- **What:** without python-sat, unique puzzles over 100 cells raise
+  `ImportError`.
+- **Why:** the standard-library uniqueness test did not finish ten 12x12 seeds
+  in 10 minutes. 10x10 works (worst of ten seeds 0.62 s).
+- **Undo:** remove the check; it will run, very slowly.

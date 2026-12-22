@@ -17,7 +17,7 @@ import sys
 
 from . import numberlink_sat
 from .core import Rating
-from .numberlink import BACKENDS, Numberlink
+from .numberlink import BACKENDS, LARGE, Numberlink
 from .numberlink import generate as generate_numberlink
 from .tiling import PENTOMINOES, TETROMINOES, Tiling
 from .tiling import generate as generate_tiling
@@ -73,7 +73,10 @@ def numberlink_main(argv: list[str] | None = None, prog: str | None = None) -> i
     if n == 0:
         print("No solution.")
     if args.verbose or args.generate:
-        _print_rating(puzzle.rate())
+        if puzzle.open_cells > LARGE:
+            print("Rating: not computed for grids this large")
+        else:
+            _print_rating(puzzle.rate())
     return 0 if n else 1
 
 

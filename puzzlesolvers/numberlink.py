@@ -30,7 +30,7 @@ from __future__ import annotations
 import random
 from typing import Iterable, Iterator, Mapping
 
-from . import gridfmt, numberlink_sat
+from . import deduce, gridfmt, numberlink_logic, numberlink_sat
 from .core import Rating, SearchBudgetExceeded, SearchStats
 
 Cell = tuple[int, int]
@@ -88,6 +88,27 @@ class Numberlink:
     @property
     def open_cells(self) -> int:
         return self.width * self.height - len(self.walls)
+
+    def edges(self) -> list[tuple[int, int]]:
+        """Pairs of neighbouring cells a path could step between, in order.
+
+        Cells are numbered ``y * width + x``. Cells come in order, each with its
+        right and then its lower neighbour. Walls are left out, and so are two
+        endpoints with different labels. The SAT model and the deduction model
+        (and so the proofs in level packs) number their variables this way.
+        """
+        w, h = self.width, self.height
+        walls = {y * w + x for x, y in self.walls}
+        end = {y * w + x: label for label, ends in self.pairs.items() for x, y in ends}
+        out = []
+        for i in range(w * h):
+            if i in walls:
+                continue
+            for j, inside in ((i + 1, i % w < w - 1), (i + w, i < w * (h - 1))):
+                if inside and j not in walls and not (
+                        i in end and j in end and end[i] != end[j]):
+                    out.append((i, j))
+        return out
 
     # ---- solving --------------------------------------------------------
     def parity_ok(self) -> bool:
@@ -311,6 +332,55 @@ class Numberlink:
             pass
         return Rating.from_stats(stats, size=self.open_cells)
 
+    # ---- deduction and proofs --------------------------------------------
+    def logic_model(self) -> deduce.Model:
+        return numberlink_logic.model(self)
+
+    def deduce(self, limit: int = 2, max_trials: int | None = None) -> deduce.Result:
+        """Solve by propagation and look-ahead; ``result.tree`` is the proof."""
+        return deduce.solve(self.logic_model(), limit, max_trials)
+
+    def paths(self, true_vars: Iterable[int]) -> dict[str, list[Cell]]:
+        """The paths formed by the used edges (numbered as in :meth:`edges`)."""
+        edges = self.edges()
+        nbrs: dict[int, list[int]] = {}
+        for v in true_vars:
+            i, j = edges[v - 1]
+            nbrs.setdefault(i, []).append(j)
+            nbrs.setdefault(j, []).append(i)
+        w = self.width
+        out = {}
+        for label, ((x, y), _) in self.pairs.items():
+            path, prev, cur = [(x, y)], None, y * w + x
+            while True:
+                onward = [n for n in nbrs.get(cur, ()) if n != prev]
+                if not onward or len(path) > w * self.height:
+                    break
+                prev, cur = cur, onward[0]
+                path.append((cur % w, cur // w))
+            out[label] = path
+        return out
+
+    def check_proof(self, solution: Mapping[str, list[Cell]], proof: dict) -> list[str]:
+        """Problems with a claim that ``solution`` is the only one ([] if none)."""
+        problems = self.check(solution)
+        try:
+            found = deduce.check(self.logic_model(), proof)
+        except deduce.ProofError as error:
+            return problems + [f"proof: {error}"]
+        if len(found) != 1:
+            return problems + [f"proof arrives at {len(found)} solutions, not one"]
+        proved = self.paths(found[0])
+        if _step_sets(proved) != _step_sets(solution):
+            problems.append("proof arrives at a different solution")
+        return problems
+
+    def is_unique(self) -> bool:
+        """Exactly one solution? Fast with python-sat; correct without it."""
+        if numberlink_sat.available():
+            return self.count(2, backend="sat") == 1
+        return self.parity_ok() and len(self.deduce(limit=2).solutions) == 1
+
     def check(self, solution: Mapping[str, list[Cell]]) -> list[str]:
         """Problems with a proposed solution ([] means it is valid)."""
         problems = []
@@ -352,6 +422,12 @@ class Numberlink:
             for x, y in (a, b):
                 grid[y][x] = _paint(label[0].upper(), index[label], color)
         return "\n".join(" ".join(r) for r in grid)
+
+
+def _step_sets(solution) -> dict:
+    """Each path as its set of steps, so that direction does not matter."""
+    return {label: {frozenset((tuple(a), tuple(b))) for a, b in zip(path, path[1:])}
+            for label, path in solution.items()}
 
 
 _COLORS = ["\033[91m", "\033[92m", "\033[93m", "\033[94m", "\033[95m", "\033[96m",
@@ -420,6 +496,76 @@ def random_cover(rng: random.Random, width: int, height: int, n_paths: int,
     return None
 
 
+def mixed_cover(rng: random.Random, width: int, height: int, n_paths: int,
+                walls: Iterable[Cell] = (), min_len: int = 3, slack: int = 2,
+                max_steps: int | None = None) -> list[list[Cell]] | None:
+    """A random partition of the open cells into paths, for large grids.
+
+    Like :func:`random_cover` it returns paths that never run alongside
+    themselves, between ``n_paths`` and ``n_paths + slack`` of them, but it
+    does not get stuck: besides joining two path ends it can reconnect an end
+    to the middle of a neighbouring path, which hands part of that path over
+    and mixes the shapes until everything fits.
+    """
+    walls = set(walls)
+    nbrs = {}
+    for y in range(height):
+        for x in range(width):
+            if (x, y) not in walls:
+                nbrs[x, y] = [c for c in ((x + 1, y), (x, y + 1), (x - 1, y), (x, y - 1))
+                              if 0 <= c[0] < width and 0 <= c[1] < height and c not in walls]
+    paths = {i: [c] for i, c in enumerate(nbrs)}
+    where = {c: i for i, c in enumerate(nbrs)}
+
+    def induced(path: list) -> bool:
+        place = {c: k for k, c in enumerate(path)}
+        return all(abs(place[d] - k) == 1
+                   for k, c in enumerate(path) for d in nbrs[c] if d in place)
+
+    def put(i: int, path: list) -> None:
+        paths[i] = path
+        for c in path:
+            where[c] = i
+
+    for _ in range(max_steps or 300 * len(nbrs)):
+        if (n_paths <= len(paths) <= n_paths + slack
+                and all(len(p) >= min_len for p in paths.values())):
+            return list(paths.values())
+        ids = list(paths)
+        i, other = rng.choice(ids), rng.choice(ids)
+        if len(paths[other]) < len(paths[i]):
+            i = other                                   # favour short paths
+        path = paths[i][::-1] if rng.random() < 0.5 else paths[i]
+        end = path[-1]
+        choices = [c for c in nbrs[end] if where[c] != i]
+        if not choices:
+            continue
+        cell = rng.choice(choices)
+        j = where[cell]
+        theirs = paths[j]
+        k = theirs.index(cell)
+        if k in (0, len(theirs) - 1):                   # end meets end: join
+            joined = path + (theirs if k == 0 else theirs[::-1])
+            if len(paths) > n_paths and induced(joined):
+                del paths[j]
+                put(i, joined)
+        else:                                           # take one side of theirs
+            halves = [(theirs[k:], theirs[:k]), (theirs[k::-1], theirs[k + 1:])]
+            rng.shuffle(halves)
+            for take, leave in halves:
+                if induced(path + take):
+                    put(i, path + take)
+                    put(j, leave)
+                    break
+    return None
+
+
+#: Above this many open cells :func:`generate` switches to the large-grid method.
+LARGE = 81
+#: Above this many, the large-grid method needs python-sat to finish.
+LARGE_NEEDS_SAT = 100
+
+
 def generate(rng: random.Random, width: int, height: int, n_pairs: int,
              walls: Iterable[Cell] = (), unique: bool = True, min_len: int = 3,
              max_tries: int = 500, max_nodes: int | None = 5_000,
@@ -432,8 +578,28 @@ def generate(rng: random.Random, width: int, height: int, n_pairs: int,
     few hundred). The puzzle has between ``n_pairs`` and ``n_pairs + slack``
     pairs: larger grids often cannot be joined down further. Flow-style grids are usually
     unique with roughly one pair per side cell (7 pairs on 7x7, 9 on 9x9).
+
+    Grids with more than :data:`LARGE` open cells use :func:`mixed_cover` and
+    an exact uniqueness test with no search budget (``max_nodes`` is not
+    used). Up to :data:`LARGE_NEEDS_SAT` open cells a seed gives the same
+    puzzle with or without python-sat; unique puzzles bigger than that need
+    python-sat.
     """
     walls = set(walls)
+    cells = width * height - len(walls)
+    if cells > LARGE:
+        if unique and cells > LARGE_NEEDS_SAT and not numberlink_sat.available():
+            raise ImportError(f"unique puzzles over {LARGE_NEEDS_SAT} cells need "
+                              "python-sat: pip install python-sat")
+        for _ in range(max_tries):
+            cover = mixed_cover(rng, width, height, n_pairs, walls, min_len, slack)
+            if cover is None:
+                continue
+            puzzle = Numberlink(width, height,
+                                {_label(k): (p[0], p[-1]) for k, p in enumerate(cover)}, walls)
+            if not unique or puzzle.is_unique():
+                return puzzle
+        raise RuntimeError("no puzzle found; loosen the constraints or raise max_tries")
     for _ in range(max_tries):
         cover = random_cover(rng, width, height, n_pairs, walls, min_len,
                              max_tries=20, slack=slack)
