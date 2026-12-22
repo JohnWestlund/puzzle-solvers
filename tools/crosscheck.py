@@ -8,8 +8,15 @@ checked against the rules. Nothing is skipped or given a search budget: a
 puzzle that is slow is waited for, and any disagreement is printed with the
 puzzle and makes the exit status 1.
 
+When the puzzle is unique the two solutions themselves are compared.
+
 Both backends share one shortcut, ``Numberlink.parity_ok``. Whenever it says a
-puzzle is unsolvable, the SAT model is also run without it and must agree.
+puzzle is unsolvable, the SAT model is also run without it and must agree, and
+so is the search on grids of up to RAW_SEARCH_CELLS cells. On bigger grids the
+search without the shortcut can run for hours, so there it is not compared.
+
+Some unsolvable 8x8 puzzles without the fill rule take the search backend
+several minutes, so an unlucky seed can be slow.
 """
 
 from __future__ import annotations
@@ -25,7 +32,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from puzzlesolvers import Numberlink, numberlink, numberlink_sat  # noqa: E402
 
-KINDS = ("scattered", "cover", "moved", "swapped")
+KINDS = ("scattered", "cover", "moved", "swapped", "crossed")
+RAW_SEARCH_CELLS = 36
 
 
 def puzzle(rng: random.Random, kind: str) -> Numberlink | None:
@@ -35,6 +43,8 @@ def puzzle(rng: random.Random, kind: str) -> Numberlink | None:
     cover      cut from a random path cover (solvable, often not unique)
     moved      a cover puzzle with one endpoint moved (near miss)
     swapped    a cover puzzle with two endpoints exchanged (near miss)
+    crossed    the same, both endpoints on the same checkerboard colour, so
+               that the parity shortcut cannot see the damage
     """
     w, h = rng.randint(2, 8), rng.randint(2, 8)
     cells = [(x, y) for y in range(h) for x in range(w)]
@@ -58,11 +68,13 @@ def puzzle(rng: random.Random, kind: str) -> Numberlink | None:
         if not spare:
             return None
         pairs[rng.choice(labels)][rng.randrange(2)] = rng.choice(spare)
-    elif kind == "swapped":
+    elif kind in ("swapped", "crossed"):
         if len(labels) < 2:
             return None
         a, b = rng.sample(labels, 2)
         i, j = rng.randrange(2), rng.randrange(2)
+        if kind == "crossed" and sum(pairs[a][i]) % 2 != sum(pairs[b][j]) % 2:
+            return None
         pairs[a][i], pairs[b][j] = pairs[b][j], pairs[a][i]
     return Numberlink(w, h, {k: tuple(v) for k, v in pairs.items()}, walls, fill)
 
@@ -79,12 +91,19 @@ def puzzles(count: int, seed: int):
             yield kind, p
 
 
-def answer(p: Numberlink, backend: str) -> tuple[int, list[str]]:
+def answer(p: Numberlink, backend: str) -> tuple[int, list[str], list]:
+    """(solutions found up to 2, problems with them, the solutions)."""
     sols = list(p.solutions(2, backend=backend))
     problems = [f"{backend}: {msg}" for s in sols for msg in p.check(s)]
-    if len({repr(sorted(s.items())) for s in sols}) != len(sols):
+    keys = [repr(sorted(s.items())) for s in sols]
+    if len(set(keys)) != len(keys):
         problems.append(f"{backend}: the same solution twice")
-    return len(sols), problems
+    return len(sols), problems, keys
+
+
+class _NoShortcut(Numberlink):
+    def parity_ok(self) -> bool:
+        return True
 
 
 def main(argv=None) -> int:
@@ -109,11 +128,20 @@ def main(argv=None) -> int:
             spent = time.perf_counter() - start
             seconds[backend] += spent
             slowest[backend] = max(slowest[backend], spent)
-        (a, a_bad), (b, b_bad) = results["sat"], results["search"]
+        (a, a_bad, a_keys), (b, b_bad, b_keys) = results["sat"], results["search"]
+        if a == b == 1 and a_keys != b_keys:
+            a_bad = a_bad + ["unique, but the two solutions differ"]
         if not p.parity_ok():
             outcomes["parity"] += 1
             if next(numberlink_sat.solutions(p, 1, shortcut=False), None) is not None:
-                a_bad = a_bad + ["parity_ok() rejects a puzzle that has a solution"]
+                a_bad = a_bad + ["parity_ok() rejects a puzzle that SAT solves"]
+            if p.width * p.height <= RAW_SEARCH_CELLS:
+                outcomes["raw search"] += 1
+                raw = _NoShortcut(p.width, p.height, p.pairs, p.walls, p.fill)
+                if raw.count(1, backend="search"):
+                    a_bad = a_bad + ["parity_ok() rejects a puzzle that the search solves"]
+        elif b == 0:
+            outcomes["searched"] += 1
         if a != b or a_bad or b_bad:
             bad += 1
             print(f"MISMATCH #{n} {kind} {p.width}x{p.height} fill={p.fill} "
@@ -129,7 +157,9 @@ def main(argv=None) -> int:
         print(f"  {kind:10} " + "  ".join(f"{o} {c}" for o, c in row.items()))
     total = {o: sum(outcomes[k, o] for k in KINDS) for o in ("unsolvable", "unique", "several")}
     print("  all        " + "  ".join(f"{o} {c}" for o, c in total.items()))
-    print(f"  decided by parity, confirmed by the raw SAT model: {outcomes['parity']}")
+    print(f"  unsolvable by parity: {outcomes['parity']} (all re-run on the raw SAT model, "
+          f"{outcomes['raw search']} on the raw search)")
+    print(f"  unsolvable otherwise: {outcomes['searched']}")
     print("  longest side: " + "  ".join(f"{s}:{sizes[s]}" for s in sorted(sizes)))
     for backend in ("sat", "search"):
         print(f"  {backend:6} total {seconds[backend]:.1f} s, slowest {slowest[backend]:.2f} s")
