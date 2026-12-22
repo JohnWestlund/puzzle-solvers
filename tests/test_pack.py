@@ -1,0 +1,216 @@
+"""Proofs, difficulty and level packs."""
+
+import copy
+import json
+import os
+import random
+import subprocess
+import sys
+from itertools import product
+from pathlib import Path
+
+import pytest
+
+from puzzlesolvers import (Numberlink, Tiling, certify, deduce, difficulty, numberlink_sat, pack,
+                           rup, tiling)
+from puzzlesolvers.cnf import CNF
+from puzzlesolvers.numberlink import generate
+
+ROOT = Path(__file__).resolve().parent.parent
+needs_sat = pytest.mark.skipif(not numberlink_sat.available(), reason="python-sat not installed")
+
+
+def satisfiable(clauses, n):
+    """By trying everything: the reference for the small tests below."""
+    return any(all(any((lit > 0) == values[abs(lit) - 1] for lit in c) for c in clauses)
+               for values in product((False, True), repeat=n))
+
+
+@pytest.mark.parametrize("n", range(1, 7))
+def test_cnf_count_allows_exactly_the_right_choices(n):
+    for low, high in product(range(n + 2), range(n + 2)):
+        formula = CNF(n)
+        formula.count(list(range(1, n + 1)), low, high)
+        for values in product((False, True), repeat=n):
+            units = [[v if t else -v] for v, t in enumerate(values, 1)]
+            d = rup._Database()
+            for clause in formula.clauses + units:
+                d.add(clause)
+            # the counter variables follow by propagation alone
+            assert (d.refute([]) is None) == (low <= sum(values) <= high), (n, low, high, values)
+
+
+def test_rup_rejects_what_does_not_follow():
+    clauses = [[1, 2], [-1, 2], [1, -2], [-1, -2]]
+    rup.check(clauses, [[1], []])
+    spare = clauses + [[3, 4], [3, -4]]                   # nothing to do with it
+    assert rup.trim(spare, [[3], [1], []]) == [[1], []]
+    for bad in ([], [[1]], [[]], [[3], []]):
+        with pytest.raises(rup.ProofError):
+            rup.check(clauses, bad)
+    with pytest.raises(rup.ProofError):
+        rup.check([[1, 2]], [[1], []])
+
+
+def test_rup_never_refutes_a_satisfiable_formula():
+    rng = random.Random(3)
+    for _ in range(400):
+        clauses = [[rng.choice((1, -1)) * rng.randint(1, 5) for _ in range(rng.randint(1, 3))]
+                   for _ in range(rng.randint(1, 12))]
+        junk = [[rng.choice((1, -1)) * rng.randint(1, 5) for _ in range(rng.randint(0, 2))]
+                for _ in range(6)] + [[]]
+        try:
+            rup.check(clauses, junk)
+        except rup.ProofError:
+            continue
+        assert not satisfiable(clauses, 5), (clauses, junk)
+
+
+@needs_sat
+@pytest.mark.parametrize("seed", range(3))
+def test_certificate_for_a_large_puzzle(seed):
+    p = generate(random.Random(seed), 12, 12, 12)
+    solution = p.solve()
+    certificate = certify.prove(p, solution)
+    assert certify.verify(p, solution, json.loads(json.dumps(certificate))) == []
+    for wrong in ({**certificate, "steps": [[]]},
+                  {**certificate, "steps": certificate["steps"][:-1]},
+                  {**certificate, "encoding": 99},
+                  {**certificate, "cuts": [[1]]},
+                  {**certificate, "steps": [["x"]]},
+                  {}):
+        assert certify.verify(p, solution, wrong), wrong
+    broken = {k: v[:-1] if k == min(solution) else v for k, v in solution.items()}
+    assert certify.verify(p, broken, certificate)
+
+
+@needs_sat
+def test_no_certificate_when_there_are_two_solutions():
+    p = Numberlink.from_text("A,2,B.4.A,2,B")
+    solutions = list(p.solutions())
+    assert len(solutions) == 4
+    for s in solutions:
+        with pytest.raises(ValueError, match="not unique"):
+            certify.prove(p, s)
+    t = Tiling.from_text("4.4", ["2", "2", "2", "2"], rotate=True)
+    with pytest.raises(ValueError, match="not unique"):
+        certify.prove(t, t.solve())
+
+
+@needs_sat
+def test_a_proof_does_not_carry_over_to_another_puzzle():
+    a, b = (generate(random.Random(s), 10, 10, 10) for s in (1, 2))
+    assert certify.verify(b, b.solve(), certify.prove(a, a.solve()))
+
+
+def test_loop_cuts_are_checked():
+    p = Numberlink.from_text("A,A.3.3")
+    model = numberlink_sat.Model(p)
+    index = {e: v for v, e in enumerate(model.edges, 1)}
+    square = sorted(index[e] for e in [(3, 4), (3, 6), (4, 7), (6, 7)])
+    assert certify._loop_problem(model, square) is None
+    assert certify._loop_problem(model, square[:3])
+    assert certify._loop_problem(model, [])
+    assert certify._loop_problem(model, square + square)
+    assert certify._loop_problem(model, [0])
+
+
+def test_tiling_clauses_deduction_and_search_agree():
+    rng = random.Random(6)
+    domino, bar = frozenset({(0, 0), (1, 0)}), frozenset({(0, 0), (1, 0), (2, 0)})
+    shapes = [domino, bar, frozenset({(0, 0)}), tiling.TETROMINOES["T"], tiling.TETROMINOES["L"]]
+    for _ in range(200):
+        w, h = rng.randint(2, 4), rng.randint(2, 4)
+        cells = {(x, y) for x in range(w) for y in range(h)}
+        cells -= set(rng.sample(sorted(cells), rng.randint(0, 3)))
+        pieces = [tiling.Piece(f"p{k}", rng.choice(shapes), rng.randint(1, 3))
+                  for k in range(rng.randint(1, 3))]
+        t = Tiling(cells, pieces, rotate=rng.random() < .5, use_all=rng.random() < .5)
+        expected = sorted(t.placement_vars(s) for s in t.solutions(20))
+        result = deduce.solve(t.logic_model(), limit=20)
+        if len(expected) < 20:
+            assert sorted(result.solutions) == expected
+        if numberlink_sat.available() and len(expected) == 1:
+            solution = next(t.solutions(1))
+            assert certify.verify(t, solution, certify.prove(t, solution)) == []
+
+
+@needs_sat
+@pytest.mark.parametrize("kind", ["numberlink", "tiling"])
+def test_orientations_keep_the_answer_and_the_rating(kind):
+    if kind == "numberlink":
+        p = generate(random.Random(3), 9, 7, 8)
+    else:
+        p = tiling.generate(random.Random(3), 6, 5, holes=2, unique=True)
+    rating = difficulty.rate(p)
+    for k in range(8):
+        turned = difficulty.orientation(p, k)
+        assert turned.count(2) == 1
+        assert difficulty.rate(turned) == rating
+
+
+PACKS = {"numberlink": [(6, 6), (10, 10)], "tiling": [(5, 5), (6, 6)]}
+
+
+@pytest.fixture(scope="module", params=sorted(PACKS))
+def built(request):
+    if not numberlink_sat.available():
+        pytest.skip("python-sat not installed")
+    return request.param, pack.build(request.param, PACKS[request.param], 3, 5)
+
+
+def test_pack_is_valid_ordered_and_repeatable(built):
+    kind, made = built
+    loaded = json.loads(pack.dumps(made))
+    assert pack.verify(loaded) == []
+    assert len(loaded["levels"]) == 6
+    scores = [level["rating"]["score"] for level in loaded["levels"]]
+    assert scores == sorted(scores)
+    assert pack.dumps(pack.build(kind, PACKS[kind], 3, 5)) == pack.dumps(made)
+    assert pack.dumps(pack.build(kind, PACKS[kind], 3, 6)) != pack.dumps(made)
+    fewer = pack.build(kind, PACKS[kind], 2, 5)
+    assert {json.dumps(x["puzzle"]) for x in fewer["levels"]} <= {
+        json.dumps(x["puzzle"]) for x in made["levels"]}
+
+
+def test_pack_tampering_is_caught(built):
+    _, made = built
+    swapped = copy.deepcopy(made)
+    swapped["levels"][0]["proof"], swapped["levels"][-1]["proof"] = (
+        swapped["levels"][-1]["proof"], swapped["levels"][0]["proof"])
+    assert pack.verify(swapped)
+    reordered = copy.deepcopy(made)
+    reordered["levels"].reverse()
+    assert any("order" in m for m in pack.verify(reordered))
+    assert pack.verify({"format": "other"})
+    assert pack.verify({**made, "levels": [{"level": 1}]})
+
+
+@needs_sat
+def test_pack_command_line(tmp_path):
+    def run(*args, **env):
+        return subprocess.run([sys.executable, "-m", "puzzlesolvers", *args], cwd=ROOT,
+                              capture_output=True, text=True, env={**os.environ, **env})
+
+    files = [tmp_path / "a.json", tmp_path / "b.json"]
+    for hash_seed, file in zip("12", files):
+        out = run("pack", "numberlink", "--sizes", "7x7", "10x10", "--count", "2", "--seed", "9",
+                  "-o", str(file), PYTHONHASHSEED=hash_seed)
+        assert out.returncode == 0, out.stderr
+    assert files[0].read_bytes() == files[1].read_bytes()
+    out = run("check-pack", str(files[0]))
+    assert out.returncode == 0 and "4 levels" in out.stdout, out.stdout
+    files[0].write_text(files[0].read_text().replace('"encoding":1', '"encoding":2'))
+    assert run("check-pack", str(files[0])).returncode == 1
+
+
+def test_checking_a_pack_needs_no_extras(tmp_path):
+    if not numberlink_sat.available():
+        pytest.skip("python-sat not installed to build the pack")
+    file = tmp_path / "p.json"
+    file.write_text(pack.dumps(pack.build("numberlink", [(8, 8)], 2, 1)))
+    code = ("import sys; sys.modules['pysat'] = None; sys.modules['pysolvers'] = None\n"
+            "from puzzlesolvers.cli import main\n"
+            f"sys.exit(main(['check-pack', {str(file)!r}]))")
+    out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True)
+    assert out.returncode == 0, out.stdout + out.stderr

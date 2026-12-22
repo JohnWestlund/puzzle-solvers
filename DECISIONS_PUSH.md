@@ -66,3 +66,29 @@ Each entry: what, why, how to undo.
 - **Why:** the standard-library uniqueness test did not finish ten 12x12 seeds
   in 10 minutes. 10x10 works (worst of ten seeds 0.62 s).
 - **Undo:** remove the check; it will run, very slowly.
+
+## Step 4: level packs
+
+- **What:** `--count` means puzzles of each size. Level i of a size has its own
+  seed, so a larger count only adds puzzles.
+- **Undo:** `pack.build`.
+- **What:** the uniqueness proof is a DRUP proof over the puzzle's SAT model,
+  trimmed, checked by about 150 lines of standard-library code (`rup.py`,
+  `certify.py`). CaDiCaL 1.0.3 writes it.
+- **Why:** a look-ahead proof tree was tried first and needed more than
+  200,000 trials on every 14x14 puzzle. DRUP is a standard format.
+- **Cost:** about 100 KB per 14x14 level (largest of 12 seen: 270 KB); making
+  one takes 8 s on average and checking it 4 s in pure Python.
+- **Undo:** replace `certify.py`; `pack.py` only calls `prove` and `verify`.
+- **What:** building a pack needs python-sat; checking one does not.
+- **What:** a pack's bytes are repeatable for one python-sat version
+  (1.9.dev27 here). Another version could write a different, equally valid
+  proof or a different conflict count.
+- **Undo:** pin the version in `pyproject.toml`.
+
+## Step 5: difficulty
+
+- **What:** packs rate by SAT effort averaged over 8 orientations; `rate()` is
+  unchanged.
+- **Why:** docs/RATING.md. It is not validated against people.
+- **Undo:** `pack.build` calls `difficulty.rate` and `difficulty.order` only.

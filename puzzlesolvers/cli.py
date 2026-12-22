@@ -1,10 +1,12 @@
-"""Command line: python -m puzzlesolvers {numberlink,tiling} ...
+"""Command line: python -m puzzlesolvers {numberlink,tiling,pack,check-pack} ...
 
 Examples
   python -m puzzlesolvers numberlink -g 'A,3,B.5.A,3,B'
   python -m puzzlesolvers numberlink --generate 7x7 --pairs 7 --seed 3
   python -m puzzlesolvers tiling -b '4.4' -p '2.2' '2.2'
   python -m puzzlesolvers tiling --generate 8x6 --holes 4 --unique --seed 1
+  python -m puzzlesolvers pack numberlink --sizes 8x8 10x10 --count 5 --seed 1 -o pack.json
+  python -m puzzlesolvers check-pack pack.json
 
 Grid strings that start with '-' need a leading backslash in most shells.
 """
@@ -12,10 +14,11 @@ Grid strings that start with '-' need a leading backslash in most shells.
 from __future__ import annotations
 
 import argparse
+import json
 import random
 import sys
 
-from . import numberlink_sat
+from . import difficulty, numberlink_sat, pack
 from .core import Rating
 from .numberlink import BACKENDS, LARGE, Numberlink
 from .numberlink import generate as generate_numberlink
@@ -73,10 +76,15 @@ def numberlink_main(argv: list[str] | None = None, prog: str | None = None) -> i
     if n == 0:
         print("No solution.")
     if args.verbose or args.generate:
-        if puzzle.open_cells > LARGE:
-            print("Rating: not computed for grids this large")
-        else:
+        if puzzle.open_cells <= LARGE:
             _print_rating(puzzle.rate())
+        elif numberlink_sat.available():
+            look = difficulty.rate(puzzle)
+            print(f"Difficulty: score {look['score']} (mean SAT conflicts {look['conflicts']}, "
+                  f"look-ahead rounds {look['lookahead']['rounds']}, "
+                  f"left open {look['lookahead']['undecided']})")
+        else:
+            print("Rating: needs python-sat for grids this large")
     return 0 if n else 1
 
 
@@ -130,9 +138,58 @@ def tiling_main(argv: list[str] | None = None, prog: str | None = None) -> int:
     return 0 if n else 1
 
 
+def pack_main(argv: list[str] | None = None, prog: str | None = None) -> int:
+    ap = argparse.ArgumentParser(
+        prog=prog, description="Write a level pack: unique puzzles, easiest first, each with "
+                               "its solution and a proof. Needs python-sat.")
+    ap.add_argument("type", choices=pack.TYPES)
+    ap.add_argument("--sizes", type=_size, nargs="+", required=True, metavar="WxH")
+    ap.add_argument("--count", type=int, default=10, help="puzzles of each size")
+    ap.add_argument("--seed", type=int, required=True,
+                    help="the same seed and options give the same file")
+    ap.add_argument("-o", "--output", required=True, help="file to write")
+    ap.add_argument("--pairs", type=int, help="numberlink: pairs (default: about the side)")
+    ap.add_argument("--holes", type=int, help="tiling: holes (default: about 1 cell in 7)")
+    ap.add_argument("--pentominoes", action="store_true", help="tiling: 5-cell pieces")
+    args = ap.parse_args(argv)
+    if not numberlink_sat.available():
+        ap.error("level packs need python-sat: pip install python-sat")
+    try:
+        made = pack.build(args.type, args.sizes, args.count, args.seed, pairs=args.pairs,
+                          holes=args.holes, pentominoes=args.pentominoes,
+                          progress=lambda line: print(line, file=sys.stderr, flush=True))
+    except (RuntimeError, ValueError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    with open(args.output, "w", encoding="utf-8", newline="\n") as out:
+        out.write(pack.dumps(made))
+    print(f"Wrote {len(made['levels'])} levels to {args.output}")
+    return 0
+
+
+def check_pack_main(argv: list[str] | None = None, prog: str | None = None) -> int:
+    ap = argparse.ArgumentParser(
+        prog=prog, description="Check every solution and uniqueness proof in a level pack.")
+    ap.add_argument("file")
+    args = ap.parse_args(argv)
+    try:
+        with open(args.file, encoding="utf-8") as handle:
+            loaded = json.load(handle)
+    except (OSError, ValueError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    problems = pack.verify(loaded)
+    for problem in problems:
+        print(problem)
+    if not problems:
+        print(f"{len(loaded['levels'])} levels: every solution valid and proved unique")
+    return 1 if problems else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
-    commands = {"numberlink": numberlink_main, "flow": numberlink_main, "tiling": tiling_main}
+    commands = {"numberlink": numberlink_main, "flow": numberlink_main, "tiling": tiling_main,
+                "pack": pack_main, "check-pack": check_pack_main}
     if not argv or argv[0] not in commands:
         print(__doc__)
         return 2

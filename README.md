@@ -10,6 +10,10 @@ library only (Python 3.10+), with a shared core:
 | `puzzlesolvers.exact_cover` | Algorithm X with column capacities (the engine behind tiling, and Sudoku-style puzzles) |
 | `puzzlesolvers.tiling` | Polyomino tiling (was `tangram.py`): holes, piece counts, rotation and mirroring |
 | `puzzlesolvers.numberlink` | Numberlink / Flow paths (was `connections.py`) |
+| `puzzlesolvers.pack` | Level packs: unique puzzles, easiest first, each with a proof |
+| `puzzlesolvers.certify`, `rup` | Make and check proofs that a solution is the only one |
+| `puzzlesolvers.difficulty` | A difficulty score that holds up on large grids |
+| `puzzlesolvers.deduce` | Solving by propagation and look-ahead |
 
 Every puzzle type has the same interface:
 
@@ -60,6 +64,46 @@ python -m puzzlesolvers tiling --generate 8x6 --holes 4 --unique --seed 1
 `connections.py` and `tangram.py` still work with their old options and call
 the new code.
 
+## Level packs
+
+```
+python -m puzzlesolvers pack numberlink --sizes 8x8 10x10 12x12 --count 10 --seed 1 -o pack.json
+python -m puzzlesolvers pack tiling --sizes 6x6 8x8 --count 10 --seed 1 -o tiles.json
+python -m puzzlesolvers check-pack pack.json
+```
+
+`--count` is per size. The file is JSON, one level per line, ordered easy to
+hard, and the same arguments give the same bytes. Each level has the puzzle,
+its rating, its solution and a proof that no other solution exists. Building
+needs python-sat. Checking a pack needs only the standard library. The format
+is described in `puzzlesolvers/pack.py`, the proof in
+`puzzlesolvers/certify.py`, and the rating in [docs/RATING.md](docs/RATING.md).
+
+In a game:
+
+```python
+import json
+from puzzlesolvers import pack
+
+levels = json.load(open("pack.json"))["levels"]
+puzzle = pack.load_puzzle("numberlink", levels[0]["puzzle"])
+puzzle.check(player_paths)          # [] when the player has solved it
+```
+
+## Large grids
+
+Unique puzzles up to 14x14 take seconds or less with python-sat (seeds 0-49,
+4-core cloud machine, Python 3.13):
+
+| size | median | worst |
+|---|---|---|
+| 10x10 | 0.01 s | 0.06 s |
+| 12x12 | 0.05 s | 0.28 s |
+| 14x14 | 0.56 s | 2.84 s |
+
+`python tools/bench_generate.py` repeats the measurement. Without python-sat
+unique puzzles stop at 100 cells.
+
 ## How the solvers work
 
 **Tiling** is exact cover: one column per board cell (covered once) and one
@@ -92,11 +136,12 @@ Solutions are distinct *paths*. Two paths can colour the same cells only if a
 path runs alongside itself, and such a puzzle is never unique anyway; the
 generator never builds one.
 
-**Ratings** come from the solver's own search: states visited, decision points
+**Ratings** from `rate()` come from the solver's own search: states visited, decision points
 with more than one live option, and the deepest chain of stacked guesses.
 `score = log2(1 + states) + 2 x deepest guess chain`. It orders puzzles of one
 type (0 guesses means forced moves alone solve it); it is not a scale across
-types.
+types. Above about 9x9 it stops being useful; see
+[docs/RATING.md](docs/RATING.md).
 
 ## Tests
 
