@@ -15,13 +15,15 @@ from __future__ import annotations
 import argparse
 import math
 import random
+import statistics
 import sys
 import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from puzzlesolvers import Numberlink, SearchBudgetExceeded, SearchStats, deduce  # noqa: E402
+from puzzlesolvers import (Numberlink, SearchBudgetExceeded, SearchStats, deduce,  # noqa: E402
+                           difficulty, numberlink_sat, pack)
 from puzzlesolvers.numberlink import generate  # noqa: E402
 
 PAIRS = {6: 6, 7: 7, 8: 8, 9: 9}
@@ -142,6 +144,60 @@ def reference_study(sizes, count: int) -> None:
               flush=True)
 
 
+OTHER_ENGINES = ("cadical195", "glucose4", "minisat22")
+
+
+def score_with(p, engine: str) -> float:
+    """The pack score with another SAT engine doing the counting."""
+    usual, numberlink_sat.ENGINE = numberlink_sat.ENGINE, engine
+    try:
+        counts = [difficulty.conflicts(difficulty.orientation(p, k)) for k in range(8)]
+    finally:
+        numberlink_sat.ENGINE = usual
+    return sum(math.log2(1 + c) for c in counts) / 8
+
+
+def engines_study(kind: str, sizes, count: int) -> None:
+    """Do other SAT engines put the same puzzles in the same order?
+
+    Unlike the repeatability figures, this is not true by construction: each
+    engine searches in its own way.
+    """
+    print(f"{kind}: rank correlation of the score from {numberlink_sat.ENGINE} with the "
+          "same score from other engines")
+    print("size    " + "".join(f"{e:>12}" for e in OTHER_ENGINES))
+    for size in sizes:
+        puzzles = []
+        for seed in range(count):
+            rng = random.Random(seed)
+            if kind == "numberlink":
+                puzzles.append(generate(rng, size, size, PAIRS.get(size, size)))
+            else:
+                spec = pack._make_tiling(rng, size, size, None, False)
+                puzzles.append(pack.load_puzzle(kind, spec))
+        usual = [score_with(p, numberlink_sat.ENGINE) for p in puzzles]
+        print(f"{size}x{size:<4}  " + "".join(
+            f"{spearman(usual, [score_with(p, e) for p in puzzles]):12.2f}"
+            for e in OTHER_ENGINES), flush=True)
+
+
+def growth_study(sizes, count: int) -> None:
+    """How the score and the time to work it out grow with size."""
+    print("size    median  middle half    stuck  seconds to rate: median / worst")
+    for size in sizes:
+        scores, times, stuck = [], [], 0
+        for seed in range(count):
+            p = generate(random.Random(seed), size, size, PAIRS.get(size, size))
+            start = time.perf_counter()
+            rating = difficulty.rate(p)
+            times.append(time.perf_counter() - start)
+            scores.append(rating["score"])
+            stuck += rating["lookahead"]["undecided"] > 0
+        low, middle, high = statistics.quantiles(scores, n=4)
+        print(f"{size}x{size:<4} {middle:6.2f}  {low:5.2f} - {high:5.2f}  {100 * stuck / count:4.0f}%  "
+              f"{statistics.median(times):.2f} / {max(times):.2f}", flush=True)
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--sizes", type=int, nargs="+", default=[6, 8, 10, 12, 14])
@@ -149,7 +205,17 @@ def main(argv=None) -> int:
     ap.add_argument("--budget", type=int, default=100_000, help="search node budget")
     ap.add_argument("--reference", action="store_true",
                     help="compare measures with the 8-orientation SAT mean instead")
+    ap.add_argument("--engines", choices=pack.TYPES,
+                    help="compare the score across SAT engines instead")
+    ap.add_argument("--growth", action="store_true",
+                    help="show how the score grows with size instead")
     args = ap.parse_args(argv)
+    if args.engines:
+        engines_study(args.engines, args.sizes, args.count)
+        return 0
+    if args.growth:
+        growth_study(args.sizes, args.count)
+        return 0
     if args.reference:
         reference_study(args.sizes, args.count)
         return 0
