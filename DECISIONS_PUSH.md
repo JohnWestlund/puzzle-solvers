@@ -27,3 +27,16 @@ Each entry: what, why, how to undo.
   (`pip install '.[sat]'`). No licence field; `LICENSE` is unchanged.
 - **Why:** the repository had no packaging file to declare an extra in.
 - **Undo:** delete the file.
+
+## Step 2: cross-check
+
+- **What:** both backends now start with `Numberlink.parity_ok()`, a
+  checkerboard count that proves some puzzles unsolvable in O(cells).
+- **Why:** the cross-check stalled on 7x8 and 8x8 puzzles with one or two
+  pairs on a nearly empty board: the search ran for more than 10 minutes on a
+  puzzle with no solution. SAT needed 36 s for the same shape at 14x14. The
+  test is exact, so no solvable puzzle is affected.
+- **Undo:** delete the two `parity_ok()` calls.
+- **What:** because the shortcut is shared, the cross-check also runs the SAT
+  model without it (`shortcut=False`) on every puzzle it rejects.
+- **Why:** so the shortcut cannot hide a disagreement.

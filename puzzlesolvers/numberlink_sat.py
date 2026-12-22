@@ -185,17 +185,21 @@ class Model:
 
 
 def solutions(puzzle, limit: int | None = None,
-              stats: SearchStats | None = None) -> Iterator[dict]:
+              stats: SearchStats | None = None,
+              shortcut: bool = True) -> Iterator[dict]:
     """Yield distinct solutions of ``puzzle``, at most ``limit``.
 
     If ``stats`` is given, ``nodes`` counts SAT decisions, ``guesses`` counts
     conflicts and ``max_nodes`` limits the conflicts. These are not comparable
-    with the search backend's counters.
+    with the search backend's counters. ``shortcut=False`` skips the
+    parity test and leaves everything to the SAT model (for cross-checks).
     """
     if _Solver is None:
         raise ImportError("the SAT backend needs python-sat: pip install python-sat")
     stats = stats if stats is not None else SearchStats()
     if limit is not None and limit <= 0:
+        return
+    if shortcut and not puzzle.parity_ok():
         return
     model = Model(puzzle)
     if any(not c for c in model.clauses):

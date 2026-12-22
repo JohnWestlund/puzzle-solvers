@@ -90,6 +90,42 @@ class Numberlink:
         return self.width * self.height - len(self.walls)
 
     # ---- solving --------------------------------------------------------
+    def parity_ok(self) -> bool:
+        """False if counting checkerboard squares proves there is no solution.
+
+        Colour the grid like a chessboard, black +1 and white -1. A path
+        alternates colours, so its cells add up to +1 or -1 when both ends have
+        that colour and to 0 otherwise. With ``fill``, each connected area of
+        open cells must therefore add up to what its pairs add up to. Some
+        unsolvable puzzles that fail this take either backend a very long time
+        to refute by search.
+        """
+        if not self.fill:
+            return True
+        colour = {(x, y): 1 - 2 * ((x + y) % 2)
+                  for y in range(self.height) for x in range(self.width)
+                  if (x, y) not in self.walls}
+        area: dict[Cell, int] = {}
+        excess: list[int] = []                  # cells minus pairs, per area
+        for start in colour:
+            if start in area:
+                continue
+            area[start] = len(excess)
+            stack, total = [start], 0
+            while stack:
+                x, y = cell = stack.pop()
+                total += colour[cell]
+                for nb in ((x + 1, y), (x, y + 1), (x - 1, y), (x, y - 1)):
+                    if nb in colour and nb not in area:
+                        area[nb] = area[start]
+                        stack.append(nb)
+            excess.append(total)
+        for a, b in self.pairs.values():
+            if area[a] != area[b]:
+                return False
+            excess[area[a]] -= (colour[a] + colour[b]) // 2
+        return not any(excess)
+
     def solutions(self, limit: int | None = None,
                   stats: SearchStats | None = None,
                   backend: str = "auto") -> Iterator[dict[str, list[Cell]]]:
@@ -106,6 +142,9 @@ class Numberlink:
     def _search(self, limit: int | None,
                 stats: SearchStats | None) -> Iterator[dict[str, list[Cell]]]:
         stats = stats if stats is not None else SearchStats()
+        if not self.parity_ok():
+            stats.visit(0)
+            return
         w, h = self.width, self.height
         n = w * h
         nbrs = []
