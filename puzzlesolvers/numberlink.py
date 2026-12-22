@@ -31,7 +31,7 @@ import random
 from typing import Iterable, Iterator, Mapping
 
 from . import deduce, gridfmt, numberlink_logic, numberlink_sat
-from .core import Rating, SearchBudgetExceeded, SearchStats
+from .core import Rating, SearchBudgetExceeded, SearchStats, is_cell
 
 Cell = tuple[int, int]
 EMPTY, WALL = -1, -2
@@ -383,10 +383,16 @@ class Numberlink:
 
     def check(self, solution: Mapping[str, list[Cell]]) -> list[str]:
         """Problems with a proposed solution ([] means it is valid)."""
+        if not isinstance(solution, Mapping):
+            return ["the solution is not a mapping from labels to paths"]
         problems = []
         used: dict[Cell, str] = {}
         for label, (a, b) in self.pairs.items():
-            path = [tuple(c) for c in solution.get(label, [])]
+            path = solution.get(label, [])
+            if not isinstance(path, (tuple, list)) or not all(map(is_cell, path)):
+                problems.append(f"{label}: path is not a list of (x, y) cells")
+                continue
+            path = [tuple(c) for c in path]
             if not path:
                 problems.append(f"{label}: no path")
                 continue

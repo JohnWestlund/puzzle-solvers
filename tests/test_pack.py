@@ -214,3 +214,61 @@ def test_checking_a_pack_needs_no_extras(tmp_path):
             f"sys.exit(main(['check-pack', {str(file)!r}]))")
     out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True)
     assert out.returncode == 0, out.stdout + out.stderr
+
+
+def test_a_solution_must_be_made_of_whole_cells():
+    # fractions of a cell are one step apart from their "neighbours" and used to
+    # count toward filling the grid
+    puzzle = Numberlink(2, 2, {"A": ((0, 0), (1, 0))})
+    good = {"A": [(0, 0), (0, 1), (1, 1), (1, 0)]}
+    assert puzzle.check(good) == []
+    for bad in ([(0, 0), (0, 1), (0, 0, 9), (1, 0)], [(0, 0), (0, 0.5), (1, 0.5), (1, 0)],
+                [(0, 0), (0,), (1, 0)], None, "A"):
+        assert puzzle.check({"A": bad}), bad
+    assert puzzle.check([]) and puzzle.check(None)
+    board = Tiling.from_text("2.2", ["2.2"])
+    assert board.check([("a", [(0, 0), (1, 0), (0, 1), (1, 1)])]) == []
+    for bad in ([("a", [(0.5, 0), (1, 0), (0, 1), (1, 1)])], [("a", [])], [("a",)], [None],
+                [("a", [(0, 0), (0, 0), (1, 0), (0, 1), (1, 1)])]):
+        assert board.check(bad), bad
+
+
+def test_a_forged_pack_for_an_unsolvable_puzzle_is_refused():
+    forged = json.loads((ROOT / "tests/data/forged_no_solution_pack.json").read_text())
+    puzzle = pack.load_puzzle("numberlink", forged["levels"][0]["puzzle"])
+    assert list(puzzle.solutions(1, backend="search")) == []
+    assert pack.verify(forged)
+
+
+def test_broken_packs_are_reported_not_crashed_on(built):
+    kind, made = built
+    for key, value in (("solution", []), ("solution", None), ("solution", "x"),
+                       ("solution", {"A": [[]]}), ("solution", [["a", [[0]]]]),
+                       ("puzzle", {"grid": 5, "board": None, "pieces": [1]}), ("puzzle", None),
+                       ("size", "99x99"), ("size", 7), ("proof", None), ("rating", None)):
+        broken = copy.deepcopy(made)
+        broken["levels"][0][key] = value
+        assert pack.verify(broken), (key, value)
+    for change in ({"levels": []}, {"levels": {}}, {"levels": ""}, {"levels": None},
+                   {"type": "sudoku", "levels": []}, {"count": 500}, {"sizes": ["14x14"]},
+                   {"levels": [made["levels"][0]] * 6}):
+        assert pack.verify({**made, **change}), change
+    deep = []
+    for _ in range(100_000):
+        deep = [deep]
+    assert pack.verify({**made, "levels": [{"level": 1, "size": "5x5", "puzzle": deep}]})
+    assert pack.verify(made) == []
+
+
+@needs_sat
+def test_pack_refuses_options_that_do_nothing(tmp_path):
+    for kind, kwargs in (("numberlink", {"holes": 2}), ("numberlink", {"pentominoes": True}),
+                         ("numberlink", {"pairs": 0}), ("tiling", {"pairs": 3}),
+                         ("tiling", {"holes": 100}), ("tiling", {"holes": -4})):
+        with pytest.raises(ValueError):
+            pack.build(kind, [(4, 4)], 1, 1, **kwargs)
+    out = subprocess.run(
+        [sys.executable, "-m", "puzzlesolvers", "pack", "numberlink", "--sizes", "14x14",
+         "--count", "50", "--seed", "1", "-o", str(tmp_path / "no" / "x.json")],
+        cwd=ROOT, capture_output=True, text=True, timeout=20)
+    assert out.returncode == 2 and "cannot write" in out.stderr and "Traceback" not in out.stderr

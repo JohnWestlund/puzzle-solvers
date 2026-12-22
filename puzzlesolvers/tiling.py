@@ -20,7 +20,7 @@ from typing import Iterable, Iterator, Sequence
 
 from . import deduce, gridfmt
 from .cnf import CNF
-from .core import Rating, SearchBudgetExceeded, SearchStats
+from .core import Rating, SearchBudgetExceeded, SearchStats, is_cell
 from .exact_cover import ExactCover
 
 Cell = tuple[int, int]
@@ -231,7 +231,16 @@ class Tiling:
         by_name = {p.name: p for p in self.pieces}
         used: Counter = Counter()
         covered: Counter = Counter()
-        for name, cells in solution:
+        for entry in solution:
+            if not (isinstance(entry, (tuple, list)) and len(entry) == 2
+                    and isinstance(entry[0], str)
+                    and isinstance(entry[1], (tuple, list, set, frozenset)) and entry[1]
+                    and all(map(is_cell, entry[1]))):
+                problems.append("a placement is not (piece name, cells)")
+                continue
+            name, cells = entry[0], [tuple(c) for c in entry[1]]
+            if len(set(cells)) != len(cells):
+                problems.append(f"piece {name!r} lists a cell twice")
             piece = by_name.get(name)
             if piece is None:
                 problems.append(f"unknown piece {name!r}")
