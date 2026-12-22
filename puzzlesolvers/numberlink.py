@@ -16,6 +16,13 @@ are exact consequences of the rules, so it never discards a real solution:
 It branches on the head with the fewest moves; a head with one move is forced,
 which is how a human solves most of a good puzzle. Solutions are dicts of
 label -> list of (x, y) cells from the first endpoint to the second.
+
+Two backends give the same answers: the search described above (standard
+library only) and a SAT model (:mod:`puzzlesolvers.numberlink_sat`, needs the
+optional python-sat package), which is far faster on large grids. Pass
+``backend="search"`` or ``backend="sat"`` to choose. The default, ``"auto"``,
+takes SAT when python-sat is installed, except when the caller passes
+``stats``: those are the search's counters, which ratings are built on.
 """
 
 from __future__ import annotations
@@ -23,11 +30,12 @@ from __future__ import annotations
 import random
 from typing import Iterable, Iterator, Mapping
 
-from . import gridfmt
+from . import gridfmt, numberlink_sat
 from .core import Rating, SearchBudgetExceeded, SearchStats
 
 Cell = tuple[int, int]
 EMPTY, WALL = -1, -2
+BACKENDS = ("auto", "search", "sat")
 
 
 class Numberlink:
@@ -83,8 +91,20 @@ class Numberlink:
 
     # ---- solving --------------------------------------------------------
     def solutions(self, limit: int | None = None,
-                  stats: SearchStats | None = None) -> Iterator[dict[str, list[Cell]]]:
+                  stats: SearchStats | None = None,
+                  backend: str = "auto") -> Iterator[dict[str, list[Cell]]]:
         """Yield distinct solutions (distinct paths), at most ``limit``."""
+        if backend not in BACKENDS:
+            raise ValueError(f"backend must be one of {BACKENDS}, not {backend!r}")
+        if backend == "auto":
+            use_sat = stats is None and numberlink_sat.available()
+            backend = "sat" if use_sat else "search"
+        if backend == "sat":
+            return numberlink_sat.solutions(self, limit, stats)
+        return self._search(limit, stats)
+
+    def _search(self, limit: int | None,
+                stats: SearchStats | None) -> Iterator[dict[str, list[Cell]]]:
         stats = stats if stats is not None else SearchStats()
         w, h = self.width, self.height
         n = w * h
@@ -237,15 +257,16 @@ class Numberlink:
 
         yield from search(0)
 
-    def solve(self):
-        return next(self.solutions(limit=1), None)
+    def solve(self, backend: str = "auto"):
+        return next(self.solutions(limit=1, backend=backend), None)
 
-    def count(self, limit: int | None = 2) -> int:
-        return sum(1 for _ in self.solutions(limit))
+    def count(self, limit: int | None = 2, backend: str = "auto") -> int:
+        return sum(1 for _ in self.solutions(limit, backend=backend))
 
     def rate(self) -> Rating:
+        """Difficulty, always measured on the search backend."""
         stats = SearchStats()
-        for _ in self.solutions(limit=2, stats=stats):
+        for _ in self.solutions(limit=2, stats=stats, backend="search"):
             pass
         return Rating.from_stats(stats, size=self.open_cells)
 
@@ -381,7 +402,10 @@ def generate(rng: random.Random, width: int, height: int, n_pairs: int,
         puzzle = Numberlink(width, height, pairs, walls)
         if unique:
             try:
-                n = sum(1 for _ in puzzle.solutions(2, SearchStats(max_nodes=max_nodes)))
+                # The search backend, so a seed gives the same puzzle with
+                # or without python-sat installed.
+                n = sum(1 for _ in puzzle.solutions(2, SearchStats(max_nodes=max_nodes),
+                                                    backend="search"))
             except SearchBudgetExceeded:
                 continue
             if n != 1:

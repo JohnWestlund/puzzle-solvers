@@ -15,8 +15,9 @@ import argparse
 import random
 import sys
 
+from . import numberlink_sat
 from .core import Rating
-from .numberlink import Numberlink
+from .numberlink import BACKENDS, Numberlink
 from .numberlink import generate as generate_numberlink
 from .tiling import PENTOMINOES, TETROMINOES, Tiling
 from .tiling import generate as generate_tiling
@@ -47,7 +48,11 @@ def numberlink_main(argv: list[str] | None = None, prog: str | None = None) -> i
     ap.add_argument("-m", "--max", type=int, default=1, help="solutions to print (-1 for all)")
     ap.add_argument("-c", "--color", action="store_true")
     ap.add_argument("-v", "--verbose", action="count", default=0, help="also print the rating")
+    ap.add_argument("--backend", choices=BACKENDS, default="auto",
+                    help="solver: auto takes SAT when python-sat is installed")
     args = ap.parse_args(argv)
+    if args.backend == "sat" and not numberlink_sat.available():
+        ap.error("--backend sat needs python-sat: pip install python-sat")
 
     if args.generate:
         w, h = args.generate
@@ -59,7 +64,7 @@ def numberlink_main(argv: list[str] | None = None, prog: str | None = None) -> i
     print()
     limit = None if args.max < 0 else args.max
     n = 0
-    for n, sol in enumerate(puzzle.solutions(limit), 1):
+    for n, sol in enumerate(puzzle.solutions(limit, backend=args.backend), 1):
         print(f"Solution {n}:")
         print(puzzle.render(sol, color=args.color))
         print()
