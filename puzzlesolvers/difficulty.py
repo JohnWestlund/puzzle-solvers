@@ -25,7 +25,7 @@ import math
 from . import deduce, numberlink_sat
 from .core import SearchStats
 from .numberlink import Numberlink
-from .tiling import Piece, Tiling
+from .tiling import Piece, Tiling, canonical
 
 
 def _turn(cell, k: int):
@@ -39,8 +39,9 @@ def _turn(cell, k: int):
 
 
 def orientation(puzzle, k: int):
-    """The puzzle turned, with endpoints renamed in reading order, so that the
-    result does not depend on how the original named or listed them."""
+    """The puzzle turned, with endpoints or pieces renamed in a fixed order and
+    each piece drawn a fixed way up, so that the result does not depend on how
+    the original named, listed or drew them."""
     if isinstance(puzzle, Numberlink):
         cells = [(x, y) for y in range(puzzle.height) for x in range(puzzle.width)]
         x0 = min(_turn(c, k)[0] for c in cells)
@@ -61,8 +62,8 @@ def orientation(puzzle, k: int):
         shapes = []
         for piece in puzzle.pieces:
             cells = [_turn(c, k) for c in piece.cells]
-            px, py = min(x for x, _ in cells), min(y for _, y in cells)
-            shapes.append((sorted((x - px, y - py) for x, y in cells), piece.count))
+            shape = canonical(cells, puzzle.rotate, puzzle.reflect)
+            shapes.append((sorted(shape), piece.count))
         shapes.sort()
         return Tiling({(x - x0, y - y0) for x, y in board},
                       [Piece(f"p{i}", frozenset(s), n) for i, (s, n) in enumerate(shapes)],

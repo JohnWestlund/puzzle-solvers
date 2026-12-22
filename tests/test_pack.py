@@ -272,3 +272,18 @@ def test_pack_refuses_options_that_do_nothing(tmp_path):
          "--count", "50", "--seed", "1", "-o", str(tmp_path / "no" / "x.json")],
         cwd=ROOT, capture_output=True, text=True, timeout=20)
     assert out.returncode == 2 and "cannot write" in out.stderr and "Traceback" not in out.stderr
+
+
+@needs_sat
+def test_rating_does_not_depend_on_how_the_pieces_are_drawn():
+    puzzle = tiling.generate(random.Random(6), 6, 6, holes=8, rotate=True, reflect=True)
+    want = difficulty.rate(puzzle)
+    rng = random.Random(0)
+    for _ in range(4):
+        redrawn = []
+        for piece in puzzle.pieces:
+            cells = rng.choice(sorted(tiling.orientations(piece.cells, True, True), key=sorted))
+            redrawn.append(tiling.Piece(piece.name, cells, piece.count))
+        rng.shuffle(redrawn)
+        again = Tiling(puzzle.board, redrawn, rotate=True, reflect=True)
+        assert difficulty.rate(again) == want
