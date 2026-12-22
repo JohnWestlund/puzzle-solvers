@@ -27,6 +27,9 @@ export function parseGrid(input) {
         if (row.length + length > MAX_SIDE) throw tooWide();
         for (let i = 0; i < length; i++) row.push(n > 0 ? OPEN : WALL);
       } else {
+        if (/^[+-]?\p{Nd}+$/u.test(token)) {
+          throw new Error(`Write numbers with the digits 0 to 9, not "${token.slice(0, 8)}".`);
+        }
         if ([...token].length > MAX_LABEL) {
           throw new Error(`The label "${[...token].slice(0, MAX_LABEL).join("")}…" is too long.`);
         }

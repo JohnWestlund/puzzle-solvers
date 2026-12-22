@@ -41,6 +41,14 @@ def _print_rating(r: Rating) -> None:
           f"deepest guess chain {r.max_guess_depth})")
 
 
+def _print_difficulty(puzzle, backend: str) -> None:
+    """The score the web page and level packs use. ``backend="builtin"`` gives
+    the page's numbers."""
+    builtin = backend == "builtin" or not numberlink_sat.available()
+    score = difficulty.rate(puzzle, "builtin" if builtin else None, lookahead=False)["score"]
+    print(f"Difficulty: {difficulty.words(score)} (score {score:.2f})")
+
+
 def numberlink_main(argv: list[str] | None = None, prog: str | None = None) -> int:
     ap = argparse.ArgumentParser(prog=prog, description="Numberlink / Flow solver")
     src = ap.add_mutually_exclusive_group(required=True)
@@ -55,6 +63,8 @@ def numberlink_main(argv: list[str] | None = None, prog: str | None = None) -> i
     ap.add_argument("--backend", choices=BACKENDS, default="auto",
                     help="solver: auto takes SAT when python-sat is installed; "
                          "builtin is the pure-Python SAT solver the web page uses")
+    ap.add_argument("--difficulty", action="store_true",
+                    help="also print the difficulty as the web page and level packs score it")
     args = ap.parse_args(argv)
     if args.max == 0:
         ap.error("-m must be at least 1, or -1 for all")
@@ -92,6 +102,8 @@ def numberlink_main(argv: list[str] | None = None, prog: str | None = None) -> i
                   f"left open {look['lookahead']['undecided']})")
         else:
             print("Rating: needs python-sat for grids this large")
+    if args.difficulty and n:
+        _print_difficulty(puzzle, args.backend)
     return 0 if n else 1
 
 
@@ -111,6 +123,10 @@ def tiling_main(argv: list[str] | None = None, prog: str | None = None) -> int:
     ap.add_argument("-m", "--max", type=int, default=1, help="solutions to print (-1 for all)")
     ap.add_argument("-c", "--color", action="store_true")
     ap.add_argument("-v", action="count", default=0, help="also print fits and the rating")
+    ap.add_argument("--difficulty", action="store_true",
+                    help="also print the difficulty as the web page and level packs score it")
+    ap.add_argument("--backend", choices=("auto", "builtin"), default="auto",
+                    help="SAT solver for --difficulty; builtin gives the web page's numbers")
     args = ap.parse_args(argv)
 
     if args.generate:
@@ -142,6 +158,8 @@ def tiling_main(argv: list[str] | None = None, prog: str | None = None) -> int:
         print("No solution.")
     if args.v or args.generate:
         _print_rating(puzzle.rate())
+    if args.difficulty and n:
+        _print_difficulty(puzzle, args.backend)
     return 0 if n else 1
 
 

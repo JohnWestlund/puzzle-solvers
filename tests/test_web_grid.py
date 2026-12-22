@@ -96,7 +96,8 @@ def test_paste_explains_what_is_wrong():
     for result in javascript([["parsePaste", text] for text in cases]):
         assert result.get("error", "").endswith("."), result
     for result in javascript([["parseGrid", t] for t in
-                              ["999999999", "31", ".".join(["1"] * 31), "abcdefghij", "A B"]]):
+                              ["999999999", "31", ".".join(["1"] * 31), "abcdefghij", "A B",
+                               "\uff13,A,1,A"]]):
         assert "error" in result, result
 
 

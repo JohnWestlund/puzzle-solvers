@@ -79,6 +79,7 @@ textarea { width: 100%; background: var(--panel); border: 1px solid var(--line);
 pre { overflow: auto; background: var(--panel); border-radius: .4rem; padding: .75rem; max-height: 24rem; line-height: 1.2; }
 .hint { color: var(--muted); font-size: .9rem; margin: .25rem 0 .5rem; }
 .notice { background: var(--notice); color: var(--notice-fg); border-radius: .4rem; padding: .5rem .75rem; }
+.notice:empty { display: none; }
 .error { color: var(--error); margin: .25rem 0; font-weight: 600; }
 .status { font-size: 1.15rem; font-weight: 600; margin: .25rem 0; }
 
@@ -102,7 +103,7 @@ pre { overflow: auto; background: var(--panel); border-radius: .4rem; padding: .
   overflow: hidden;
   touch-action: manipulation;
 }
-.grid.painting .cell { touch-action: none; }
+.grid.painting:not(.pans) .cell { touch-action: none; }
 .cell:focus-visible { outline-offset: -3px; z-index: 2; }
 .cell.wall { background: var(--wall); }
 .cell.hole { background: repeating-linear-gradient(45deg, var(--panel) 0 4px, var(--line) 4px 6px); }

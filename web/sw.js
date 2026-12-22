@@ -2,16 +2,30 @@
 // tools/build_web.py fills in the version and the list of files.
 const VERSION = "__VERSION__";
 const FILES = __FILES__;
-const CACHE = `puzzle-solvers-${VERSION}`;
+// Each copy of the page on a site keeps its own store.
+const PREFIX = `puzzle-solvers ${self.registration.scope} `;
+const CACHE = PREFIX + VERSION;
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(FILES)));
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    await Promise.all(FILES.map(async (file) => {
+      // "no-cache" asks the server, so that an update is never filled with old
+      // files from the browser's own cache.
+      const response = await fetch(file, { cache: "no-cache" });
+      if (!response.ok) throw new Error(`could not store ${file} (${response.status})`);
+      // Some servers redirect index.html to its folder, and a redirected reply
+      // cannot answer a page load: store a plain copy of it.
+      await cache.put(file,
+        response.redirected ? new Response(response.body, response) : response);
+    }));
+  })());
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil((async () => {
     for (const name of await caches.keys()) {
-      if (name.startsWith("puzzle-solvers-") && name !== CACHE) await caches.delete(name);
+      if (name.startsWith(PREFIX) && name !== CACHE) await caches.delete(name);
     }
     await self.clients.claim();
   })());
@@ -23,7 +37,7 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET" || new URL(request.url).origin !== location.origin) return;
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
-    const stored = await cache.match(request, { ignoreSearch: true });
+    const stored = await cache.match(request, { ignoreSearch: true, ignoreVary: true });
     return stored ?? fetch(request);
   })());
 });

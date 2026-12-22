@@ -72,6 +72,7 @@ LICENCES = (
     ("gpl-3.0.txt", "This page and the puzzle solver (puzzlesolvers), GNU GPL version 3. "
                     "The files you downloaded are its source."),
     ("pyodide.txt", "Pyodide and hiwire, Mozilla Public License 2.0."),
+    ("error-stack-parser.txt", "error-stack-parser and stackframe, inside Pyodide, MIT."),
     ("cpython.txt", "CPython 3.14 and the software inside it (expat, libffi, zlib, libmpdec, "
                     "mimalloc and others)."),
     ("hacl.txt", "HACL*, MIT."),

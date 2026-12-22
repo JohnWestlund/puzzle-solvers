@@ -14,7 +14,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 sys.path.insert(0, str(ROOT))
 
-from puzzlesolvers import Numberlink, Tiling, difficulty, tiling  # noqa: E402
+from puzzlesolvers import Numberlink, Tiling, tiling  # noqa: E402
 from puzzlesolvers.numberlink import generate  # noqa: E402
 
 
@@ -75,11 +75,14 @@ def command_line(args: list[str]) -> str:
     return done.stdout
 
 
-def answer(args: list[str]) -> tuple[str, str]:
-    out = command_line(args + ["-m", "2"])
+def answer(args: list[str]) -> tuple[str, str, float | None]:
+    """Verdict, first solution and difficulty score, as the command line prints them."""
+    out = command_line(args + ["-m", "2", "--backend", "builtin", "--difficulty"])
+    score = re.search(r"^Difficulty: .*\(score ([\d.]+)\)$", out, flags=re.M)
+    out = out[:score.start()] if score else out
     blocks = re.split(r"^Solution \d+:\n", out, flags=re.M)[1:]
     status = ("none", "unique", "multiple")[len(blocks)]
-    return status, blocks[0].strip() if blocks else ""
+    return status, blocks[0].strip() if blocks else "", float(score[1]) if score else None
 
 
 def main() -> None:
@@ -87,22 +90,20 @@ def main() -> None:
     cases = []
     for p in numberlinks(rng):
         grid = p.to_text()
-        args = ["numberlink", "--backend", "builtin", "-g", ("\\" if grid[0] == "-" else "") + grid]
+        args = ["numberlink", "-g", ("\\" if grid[0] == "-" else "") + grid]
         paste = f"-g {quoted(grid)}" + ("" if p.fill else " --no-fill")
-        status, text = answer(args + ([] if p.fill else ["--no-fill"]))
+        status, text, score = answer(args + ([] if p.fill else ["--no-fill"]))
         cases.append({"type": "numberlink", "paste": paste, "status": status, "text": text,
-                      "score": difficulty.rate(p, "builtin")["score"] if status != "none" else None})
+                      "score": score})
     for p in tilings(rng):
         board, pieces = p.to_text()
         flags = (["--rotate"] if p.rotate else []) + (["--reflect"] if p.reflect else [])
         args = ["tiling", "-b", ("\\" if board[0] == "-" else "") + board, "-p",
                 *(("\\" if t[0] == "-" else "") + t for t in pieces), *flags]
         paste = " ".join(["-b", quoted(board), "-p", *map(quoted, pieces), *flags])
-        status, text = answer(args)
-        rebuilt = Tiling.from_text(board, pieces, rotate=p.rotate, reflect=p.reflect)
+        status, text, score = answer(args)
         cases.append({"type": "tiling", "paste": paste, "status": status, "text": text,
-                      "score": difficulty.rate(rebuilt, "builtin")["score"]
-                      if status != "none" else None})
+                      "score": score})
     (HERE / "cases.json").write_text(json.dumps(cases, indent=1))
     kinds = {}
     for c in cases:

@@ -37,7 +37,7 @@ test("walls can be painted by dragging", async ({ page, hasTouch }) => {
   await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 12 });
   await page.mouse.up();
   await expect(page.locator("#grid .cell.wall")).toHaveCount(4);
-  await expect(page.locator("#text")).toHaveValue("-4,1.5.5.5.5");
+  await expect(page.locator("#text")).toHaveValue("-g '\\-4,1.5.5.5.5'");
   await cell(page, 0, 0).click();           // a plain click still toggles
   await expect(page.locator("#grid .cell.wall")).toHaveCount(3);
 });
@@ -159,6 +159,7 @@ test("Cancel stops a long solve, and the page still works", async ({ page }) => 
   await page.click("#cancel");
   await expect(page.locator("#status")).toHaveText("Cancelled.");
   expect(Date.now() - before).toBeLessThan(2000);
+  await expect(page.locator("#grid [tabindex='0']")).toBeFocused();
   await paste(page, "A,2,A");
   await expect(page.locator("#solve")).toBeEnabled();
   await solve(page);
@@ -204,12 +205,58 @@ test("a large puzzle is rated only when asked", async ({ page }) => {
   await expect(page.locator("#solve")).toBeEnabled();
 });
 
+test("a link opened over an answer replaces it", async ({ page }) => {
+  await open(page);
+  await solve(page);
+  await expect(page.locator("#status")).toContainText("only solution");
+  await page.evaluate(() => { location.hash = "#b=4.4&p=2.2&p=2.2"; });
+  await expect(page.locator("#text")).toHaveValue("-b '4.4' -p '2.2' '2.2'");
+  await expect(page.locator("#status")).toHaveText("Changed since it was last solved.");
+  await expect(page.locator("#solution-text")).toBeHidden();
+  await solve(page);
+  await expect(page.locator("#status")).toContainText("only solution");
+});
+
+test("changing a count keeps the keyboard's place, and a blank piece spoils no link", async ({ page }) => {
+  await open(page);
+  await paste(page, "-b '4.4' -p '2.2' '2.2'");
+  const count = page.getByLabel("How many of piece a");
+  await count.fill("3");
+  await count.press("Tab");
+  await expect(page.getByRole("button", { name: "Remove piece a" })).toBeFocused();
+  await page.selectOption("#preset", "");
+  await page.click("#add-piece");
+  await expect(page.getByText("Piece d", { exact: true })).toBeVisible();
+  await page.click("#copy-link");
+  const link = page.url();
+  await page.goto("about:blank");
+  await open(page, link);
+  await expect(page.locator("#text")).toHaveValue("-b '4.4' -p '2.2' '2.2' '2.2'");
+});
+
+test("a grid too big for the screen can be swiped", async ({ page, viewport }) => {
+  await open(page);
+  await page.check('input[name="type"][value="tiling"]');
+  await expect(page.locator("#grid")).not.toHaveClass(/pans/);
+  await setSize(page, 30, 8);
+  const narrow = viewport.width < 700;
+  await expect(page.locator("#grid")).toHaveClass(narrow ? /pans/ : /painting/);
+  await expect(page.locator("#grid .cell").first())
+    .toHaveCSS("touch-action", narrow ? "manipulation" : /none|manipulation/);
+});
+
+test("a grid that starts with a wall is copied as the command line needs it", async ({ page }) => {
+  await open(page);
+  await paste(page, "-g '\\-1,A,2.B,2,A.3,B'");
+  await expect(page.locator("#text")).toHaveValue("-g '\\-1,A,2.B,2,A.3,B'");
+});
+
 test("warns about a puzzle likely to be too large", async ({ page }) => {
   await open(page);
   await expect(page.locator("#size-warning")).toBeHidden();
-  await setSize(page, 16, 16);
+  await setSize(page, 20, 20);
   await expect(page.locator("#size-warning")).toContainText("too large for the browser");
-  await setSize(page, 14, 14);
+  await setSize(page, 18, 18);
   await expect(page.locator("#size-warning")).toBeHidden();
   await setSize(page, 99, 0);
   await expect(page.locator("#width")).toHaveValue("30");
@@ -222,6 +269,8 @@ test("a link carries the puzzle", async ({ page }) => {
     "-b '\\-1,3.4' -p '4' '2.-1,1' --rotate --reflect"]) {
     await paste(page, text);
     const shown = await page.locator("#text").inputValue();
+    await page.click("#copy-text");
+    await expect(page.locator("#copied")).toContainText(/copied|clipboard/);
     await page.click("#copy-link");
     const link = page.url();
     expect(link).toContain("#");

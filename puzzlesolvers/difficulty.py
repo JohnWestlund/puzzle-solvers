@@ -113,6 +113,14 @@ def rate(puzzle, engine: str | None = None, lookahead: bool = True) -> dict:
     return rating
 
 
+def words(score: float) -> str:
+    """Bands for rate()'s score; see docs/RATING.md."""
+    for limit, word in ((1, "very easy"), (4, "easy"), (7, "medium"), (10, "hard")):
+        if score < limit:
+            return word
+    return "very hard"
+
+
 def order(rating: dict) -> tuple:
     """Sort key, easiest first. Look-ahead settles ties between puzzles the
     SAT solver finds equally easy (often: no conflicts at all)."""

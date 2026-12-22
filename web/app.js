@@ -8,8 +8,8 @@ import { EXAMPLES, PRESETS } from "./examples.js";
 const $ = (id) => document.getElementById(id);
 
 // Larger than this and the browser may take minutes; docs/WEB.md has the timings.
-const NUMBERLINK_WARN = 196;            // open squares (14 x 14)
-const TILING_WARN = 196;                // squares to cover
+const NUMBERLINK_WARN = 324;            // open squares (18 x 18)
+const TILING_WARN = 576;                // squares to cover (24 x 24)
 const SLOW_AFTER = 10_000;              // ms before a running solve says it may be long
 // Above this many open squares the difficulty is worked out only when asked for.
 const RATE_AT_ONCE = { numberlink: 144, tiling: 48 };
@@ -62,8 +62,10 @@ const placementMark = (k) =>
 const boardText = () =>
   formatGrid(state.tiling.cells.map((row) => row.map((c) => (c === OPEN ? OPEN : WALL))));
 
-const pieceTexts = () =>
-  state.tiling.pieces.flatMap((p) => Array(p.count).fill(shapeText(p.cells)));
+const pieceTexts = (pieces = state.tiling.pieces) =>
+  pieces.flatMap((p) => Array(p.count).fill(shapeText(p.cells)));
+// A piece with nothing drawn yet would make text or a link that cannot be read.
+const drawnPieceTexts = () => pieceTexts(state.tiling.pieces.filter((p) => p.cells.length));
 
 /** A value the command line accepts: a leading "-" needs a backslash. */
 const quoted = (text) => `'${text.startsWith("-") ? "\\" : ""}${text}'`;
@@ -71,11 +73,12 @@ const quoted = (text) => `'${text.startsWith("-") ? "\\" : ""}${text}'`;
 function puzzleText() {
   if (state.type === "numberlink") {
     const grid = formatGrid(state.numberlink.cells);
-    return state.numberlink.fill ? grid : `-g ${quoted(grid)} --no-fill`;
+    if (state.numberlink.fill && !grid.startsWith("-")) return grid;
+    return `-g ${quoted(grid)}${state.numberlink.fill ? "" : " --no-fill"}`;
   }
   const t = state.tiling;
-  const pieces = pieceTexts().map(quoted).join(" ");
-  return `-b ${quoted(boardText())} -p ${pieces}`
+  const pieces = drawnPieceTexts().map(quoted).join(" ");
+  return `-b ${quoted(boardText())}${pieces ? ` -p ${pieces}` : ""}`
     + (t.rotate ? " --rotate" : "") + (t.reflect ? " --reflect" : "");
 }
 
@@ -102,6 +105,11 @@ function fitCells() {
   const room = gridEl.parentElement.clientWidth - 8;
   const side = Math.max(24, Math.min(44, Math.floor(room / width)));
   gridEl.style.setProperty("--cell", `${side}px`);
+  // A grid too big for the screen has to be swiped to be seen, so on a touch
+  // screen it pans; squares are then changed by tapping.
+  const box = gridEl.parentElement;
+  gridEl.classList.toggle("pans",
+    box.scrollWidth > box.clientWidth || gridEl.offsetHeight > window.innerHeight * 0.7);
 }
 
 function buildGrid() {
@@ -120,6 +128,7 @@ function buildGrid() {
     for (let x = 0; x < width; x++) {
       const cell = document.createElement("div");
       cell.setAttribute("role", "gridcell");
+      cell.className = "cell";               // sized now, for fitCells to measure
       cell.dataset.x = x;
       cell.dataset.y = y;
       cell.tabIndex = x === state.focus[0] && y === state.focus[1] ? 0 : -1;
@@ -296,7 +305,8 @@ let drag = null;
 gridEl.addEventListener("pointerdown", (event) => {
   const at = cellAt(event.target);
   if (!at || event.button !== 0) return;
-  const paints = state.type === "tiling" || tool() !== "letter";
+  const panning = event.pointerType === "touch" && gridEl.classList.contains("pans");
+  const paints = !panning && (state.type === "tiling" || tool() !== "letter");
   drag = { start: at, last: at.join(), value: null, paints, moved: false };
 });
 gridEl.addEventListener("pointermove", (event) => {
@@ -330,15 +340,11 @@ function drawPieces() {
   const list = $("pieces");
   const focused = document.activeElement?.closest?.("#pieces") && document.activeElement.dataset.key;
   list.replaceChildren();
-  let index = 0;
   state.tiling.pieces.forEach((piece, i) => {
-    const letter = pieceLetter(index);
-    index += piece.count;
     const li = document.createElement("li");
     li.className = "piece";
     const title = document.createElement("p");
     title.className = "piece-title";
-    title.textContent = `Piece ${letter}`;
 
     const filled = new Set(piece.cells.map((c) => c.join()));
     // at least 4 x 4, and always a spare column and row to grow into
@@ -348,7 +354,6 @@ function drawPieces() {
     shape.className = "piece-grid";
     shape.style.gridTemplateColumns = `repeat(${width}, 1.75rem)`;
     shape.setAttribute("role", "group");
-    shape.setAttribute("aria-label", `Shape of piece ${letter}`);
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x++) {
         const button = document.createElement("button");
@@ -375,18 +380,18 @@ function drawPieces() {
     count.max = MAX_PIECES;
     count.value = piece.count;
     count.dataset.key = `${i}:count`;
-    count.setAttribute("aria-label", `How many of piece ${letter}`);
     count.addEventListener("change", () => {
       const others = state.tiling.pieces.reduce((sum, p) => sum + p.count, 0) - piece.count;
       piece.count = Math.max(1, Math.min(MAX_PIECES - others, Math.floor(Number(count.value)) || 1));
-      changed({ pieces: true });
+      count.value = piece.count;
+      changed();
+      namePieces();
     });
     label.append(count);
     const remove = document.createElement("button");
     remove.type = "button";
     remove.className = "remove";
     remove.textContent = "Remove";
-    remove.setAttribute("aria-label", `Remove piece ${letter}`);
     remove.addEventListener("click", () => {
       state.tiling.pieces.splice(i, 1);
       changed({ pieces: true });
@@ -396,7 +401,21 @@ function drawPieces() {
     li.append(title, shape, controls);
     list.append(li);
   });
+  namePieces();
   if (focused) list.querySelector(`[data-key="${focused}"]`)?.focus();
+}
+
+/** Letters follow the counts: a piece used three times takes three letters. */
+function namePieces() {
+  let index = 0;
+  [...$("pieces").children].forEach((li, i) => {
+    const letter = pieceLetter(index);
+    index += state.tiling.pieces[i].count;
+    li.querySelector(".piece-title").textContent = `Piece ${letter}`;
+    li.querySelector(".piece-grid").setAttribute("aria-label", `Shape of piece ${letter}`);
+    li.querySelector("input").setAttribute("aria-label", `How many of piece ${letter}`);
+    li.querySelector(".remove").setAttribute("aria-label", `Remove piece ${letter}`);
+  });
 }
 
 function areaText() {
@@ -443,11 +462,16 @@ const openSquares = () => (state.type === "tiling"
 
 function warnAboutSize() {
   const big = openSquares() > (state.type === "tiling" ? TILING_WARN : NUMBERLINK_WARN);
-  $("size-warning").hidden = !big;
-  $("size-warning").textContent = big
-    ? "This is likely to be too large for the browser: it may take many minutes or not finish. "
-      + "You can try, and Cancel works at any time."
-    : "";
+  let text = "";
+  if (big) {
+    text = (state.type === "tiling"
+      ? "This is a very large board. A solution is often found quickly, but it can take many "
+        + "minutes or not finish. "
+      : "This is likely to be too large for the browser: it may take many minutes or not finish. ")
+      + "You can try, and Cancel works at any time.";
+  }
+  // Written only when it changes, or a screen reader repeats it on every edit.
+  if ($("size-warning").textContent !== text) $("size-warning").textContent = text;
 }
 
 /** Show the whole page for the current type: tools, size boxes, grid, pieces. */
@@ -460,6 +484,7 @@ function refresh({ keepHash = false } = {}) {
     ? "Tap a square, or press Space, to cut a hole or fill it again. Drag to paint. Arrow keys move."
     : "Tap an empty square to place the next letter, a letter to remove it. "
       + "Keys: arrows move, a to z place a letter, # makes a wall, Delete clears.";
+  $("grid-help").textContent += " On a touch screen, swiping a grid too big to show whole moves it.";
   [$("width").value, $("height").value] = size();
   $("fill").checked = state.numberlink.fill;
   $("rotate").checked = state.tiling.rotate;
@@ -505,7 +530,7 @@ function linkFor() {
     if (!state.numberlink.fill) params.set("nofill", "1");
   } else {
     params.set("b", boardText());
-    for (const text of pieceTexts()) params.append("p", text);
+    for (const text of drawnPieceTexts()) params.append("p", text);
     if (state.tiling.rotate) params.set("r", "1");
     if (state.tiling.reflect) params.set("m", "1");
   }
@@ -532,6 +557,8 @@ function loadLink() {
     $("paste-error").textContent = linkError;
     return false;
   }
+  if (busy) stop("Cancelled: the puzzle changed.");
+  state.answer = null;
   refresh({ keepHash: true });
   return true;
 }
@@ -553,6 +580,7 @@ function engineText() {
 function buttons() {
   $("solve").disabled = !ready || busy;
   $("cancel").disabled = !busy;
+  $("rate").disabled = !ready || busy;
 }
 
 function startWorker() {
@@ -569,7 +597,8 @@ function startWorker() {
     } else if (data.type === "failed") {
       $("engine").textContent = `The solver could not start: ${data.error}`;
     } else if (data.type === "crashed") {
-      stop("The solver stopped: this puzzle is too large to solve here.");
+      stop("The solver stopped: this puzzle is too large to solve here.",
+        "Difficulty: not worked out. The solver stopped: it takes too much memory here.");
     } else if (waiting && data.id === waiting.id) {
       const { resolve } = waiting;
       waiting = null;
@@ -578,18 +607,20 @@ function startWorker() {
   };
   worker.onerror = (event) => {
     event.preventDefault();
-    $("engine").textContent = "The solver could not start. Reload the page to try again.";
+    if (ready && busy) stop("The solver stopped unexpectedly.", "Difficulty: not worked out. "
+      + "The solver stopped unexpectedly.");
+    else $("engine").textContent = "The solver could not start. Reload the page to try again.";
   };
 }
 
 /** Kill whatever is running and start a fresh solver. Always works. */
-function stop(message) {
+function stop(message, rating = "Difficulty: not worked out (cancelled).") {
   worker.terminate();
   waiting = null;
   serial++;
   busy = false;
   if (state.answer) {
-    $("rating").textContent = "Difficulty: not worked out (cancelled).";
+    $("rating").textContent = rating;
     $("rate").hidden = false;
   } else {
     showStatus("cancelled", message);
@@ -671,6 +702,14 @@ async function rate() {
   return true;
 }
 
+/** Solve is off while the new solver starts, so go back to the grid. */
+function cancel() {
+  const lost = [$("cancel"), $("rate"), document.body].includes(document.activeElement);
+  stop("Cancelled.");
+  announce("Cancelled.");
+  if (lost) cellEls[state.focus[1]][state.focus[0]].focus({ preventScroll: true });
+}
+
 /** The solver is free again; put the focus somewhere useful. */
 function finish() {
   const lost = [$("cancel"), $("rate"), document.body].includes(document.activeElement);
@@ -699,14 +738,12 @@ async function keepForOffline() {
 
 // ------------------------------------------------------------------ controls
 
-async function copy(text, done) {
+async function copy(text, done, otherwise) {
   try {
     await navigator.clipboard.writeText(text);
     $("copied").textContent = done;
   } catch {
-    $("text").value = text;
-    $("text").select();
-    $("copied").textContent = "Could not reach the clipboard: it is selected above, copy it from there.";
+    $("copied").textContent = `Could not reach the clipboard. ${otherwise()}`;
   }
 }
 
@@ -790,11 +827,16 @@ $("use-text").addEventListener("click", () => {
   refresh();
   announce("Puzzle drawn from the text.");
 });
-$("copy-text").addEventListener("click", () => copy(puzzleText(), "Text copied."));
+$("copy-text").addEventListener("click", () => copy(puzzleText(), "Text copied.", () => {
+  $("text").value = puzzleText();
+  $("text").select();
+  return "The text is selected above: copy it from there.";
+}));
 $("copy-link").addEventListener("click", () => {
   const link = linkFor();
   history.replaceState(null, "", link);
-  copy(link, "Link copied.");
+  copy(link, "Link copied.",
+    () => "The link is now in the address bar: copy it from there.");
 });
 
 $("solve").addEventListener("click", solve);
@@ -806,17 +848,9 @@ $("rate").addEventListener("click", async () => {
   $("rate").hidden = true;
   if (await rate()) finish();
 });
-$("cancel").addEventListener("click", () => {
-  if (!busy) return;
-  stop("Cancelled.");
-  announce("Cancelled.");
-  $("cancel").blur();
-});
+$("cancel").addEventListener("click", () => { if (busy) cancel(); });
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && busy) {
-    stop("Cancelled.");
-    announce("Cancelled.");
-  }
+  if (event.key === "Escape" && busy) cancel();
 });
 window.addEventListener("hashchange", loadLink);
 window.addEventListener("resize", fitCells);

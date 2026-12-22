@@ -1,0 +1,257 @@
+# The web page
+
+A static page where a person draws a Numberlink or tiling puzzle and has it
+solved in the browser. It runs this same Python library with
+[Pyodide](https://pyodide.org) 314.0.8 in a web worker. There is no server
+code.
+
+| desktop | phone |
+|---|---|
+| ![desktop](screenshots/desktop-numberlink.png) | <img src="screenshots/phone-numberlink.png" width="260" alt="phone"> |
+
+More pictures are in [`screenshots/`](screenshots).
+
+## Build it
+
+```
+python tools/build_web.py
+```
+
+This writes a clean copy to `dist/web/`. It needs Python 3.10 or later and
+nothing else. The first run downloads Pyodide from the npm registry, checks its
+SHA-256 and keeps it in `.cache/web/`; later runs need no network. The same
+sources give the same bytes.
+
+## Run it
+
+```
+python -m http.server -d dist/web 8000
+```
+
+then open <http://localhost:8000/>. Opening `index.html` from disk does not
+work: browsers only start workers and WebAssembly from a web server.
+
+## Publish it
+
+Copy the contents of `dist/web/` to any folder on any static web host. All
+addresses are relative, so the folder can sit anywhere on the site. The host
+needs to:
+
+- serve over **HTTPS**, without which there is no offline copy and no clipboard
+  button (`localhost` is exempt);
+- send `.js` and `.mjs` files with a JavaScript content type, as almost every
+  host does;
+- preferably compress text files. `pyodide.asm.mjs` is 1.25 MB, or 0.26 MB
+  compressed. The two biggest files are already compressed by the build;
+- send `ETag` or `Last-Modified`, as almost every host does. Without either,
+  storing the offline copy downloads every file a second time.
+
+Nothing was published or deployed while making this.
+
+## Update it
+
+1. Change the library or `web/`, run the tests (below), build, and upload the
+   whole folder over the old one.
+2. A visitor gets the new version on the visit after next: the first visit
+   fetches it in the background, and it takes over once every tab of the page
+   is closed.
+3. To move to a new Pyodide, change `PYODIDE_VERSION` and its SHA-256 in
+   `tools/build_web.py`, check the licence list, and run the tests. The
+   python-sat wheel, if used, has to match Pyodide's Python.
+
+## Test it
+
+```
+python -m pytest                        # library, and the page's text reader
+python tools/build_web.py
+cd tests/web
+npm install                             # Playwright, for development only
+python cli_answers.py                   # what the command line answers
+npx playwright test
+```
+
+Firefox and WebKit need `npx playwright install firefox webkit`, or run the
+whole suite in Microsoft's image, which has all three:
+
+```
+docker run --rm --network none --ipc=host -v "$PWD/../..":/work -w /work/tests/web \
+  mcr.microsoft.com/playwright:v1.63.0-noble npx playwright test
+```
+
+## The solver it uses
+
+By default the page uses `puzzlesolvers/cdcl.py`, a small SAT solver in pure
+Python. `python tools/build_web.py --engine python-sat` ships python-sat's much
+faster one instead. **Read [BLOCKING_QUESTIONS_PUSH.md](../BLOCKING_QUESTIONS_PUSH.md)
+before publishing that build**: it contains Lingeling, whose licence does not
+allow this use.
+
+The page gives the same answers as
+`python -m puzzlesolvers numberlink --backend builtin --difficulty -g ...` (and
+`tiling ... --backend builtin --difficulty`): the same verdict, the same
+solution and the same score. Two other numbers on the command line are **not**
+the page's score: `-v` prints the older search rating on small grids, and
+`--difficulty` without `--backend builtin` counts with python-sat when it is
+installed, which differs somewhat. On generated Numberlink puzzles the two
+solvers ordered puzzles much alike (rank correlation 0.89 to 0.99 by size; the
+same difficulty word for 27 of 30 at 12x12).
+
+## How large a puzzle it can take
+
+Measured with `node tests/web/measure.mjs limits` in Chromium 159 on a 4-core
+cloud machine, built-in solver, giving up after 60 s. Times are median / worst.
+
+| puzzle | solve | then difficulty rating |
+|---|---|---|
+| Numberlink 8x8 (10 generated) | 0.1 / 0.1 s | 0.2 / 0.2 s |
+| Numberlink 10x10 (10) | 0.1 / 0.2 s | 0.8 / 0.8 s |
+| Numberlink 12x12 (10) | 0.2 / 0.8 s | 2.3 / 5.8 s |
+| Numberlink 14x14 (10) | 1.8 / 3.9 s | 15 / 43 s |
+| Numberlink 16x16 (10) | 9.4 / 14.5 s | over 60 s |
+| Numberlink 18x18 (5) | 7.9 / 21 s | over 60 s |
+| **Numberlink 20x20 (5)** | **3 of 5 over 60 s** | over 60 s |
+| 8x8, two paths that must cross (1) | 9.4 s | no answer |
+| **10x10 and 12x12 of that kind** | **over 60 s** | no answer |
+| Tiling 8x8, 10x10 tetrominoes (5 each) | 0.1 / 0.1 s | up to 29 s |
+| Tiling 14x14 (5) | 0.1 / 0.2 s | over 60 s |
+| Tiling 18x18 (3) | 0.1 / 1.8 s | not timed |
+| Tiling 24x24 (3) | 0.8 / 4.9 s | not timed |
+| Tiling 30x30 (3) | 0.8 / 0.8 s | not timed |
+
+So, on this machine:
+
+- **A Numberlink puzzle with an answer is comfortable up to 18x18** and usually
+  too much at 20x20. A phone will be several times slower; none was measured.
+- **A puzzle with no answer is the hard case**, even when small. Where a
+  checkerboard count proves it at once the page says so; otherwise 10x10 can
+  already take many minutes. After 10 seconds the page says why it may be long.
+- **Tiling depends on the pieces more than the size.** Generated boards solve in
+  seconds up to the page's largest. A board with no tiling can take far longer;
+  that was not measured.
+
+The page accepts grids up to 30x30 and warns above 324 open squares (18x18) for
+Numberlink, or 576 (24x24) for tiling. It works the difficulty out by itself up
+to 144 open squares (Numberlink) or 48 (tiling), and on request above that.
+Cancel always works, because it ends the worker and starts a new one.
+
+## Download size and first load
+
+Measured with `node tests/web/measure.mjs load` in Chromium 159 on a 4-core
+cloud machine, from a local server that compresses text files as an ordinary
+host does.
+
+| | |
+|---|---|
+| files in `dist/web/` | 25, 6.08 MB |
+| downloaded by a first visit, offline copy included | **4.83 MB** |
+| of which Pyodide's WebAssembly | 3.53 MB |
+| of which Python's library | 0.89 MB |
+| downloaded by a return visit | under 1 KB |
+
+| connection (throttled by the server) | ready to solve, first visit | return visit |
+|---|---|---|
+| none (local) | 2.4 s | 2.4 s |
+| 20 Mbit/s, 40 ms | 5.0 s | 2.4 s |
+| 5 Mbit/s, 100 ms | 10.7 s | 2.4 s |
+
+The page itself appears at once and can be drawn on while the solver loads.
+The 2.4 s is Python starting up, so a slower processor will take longer.
+
+What was done to make it small: the unused parts of Python's library are left
+out and the rest is gzipped as a whole (2.0 MB as Pyodide ships it, 0.89 MB
+here), the WebAssembly is pre-compressed, and python-sat is not shipped. What is
+left is almost all Pyodide itself. A solver rewritten in JavaScript would be far
+smaller, but would be a second solver to maintain.
+
+## Ready for visitors
+
+Test names are in `tests/web/page.spec.mjs` unless another file is named. The
+last full run: 184 Python tests passed; 78 browser tests passed and 4 were
+skipped (the screenshot and comparison tests run in some profiles only), across
+Chromium, Firefox, WebKit, an iPhone 13 profile and a Pixel 7 profile.
+
+**Drawing and sharing**
+
+- [x] Pick Numberlink or tiling, set the size, draw by click or touch: letters
+  and walls; board, holes, pieces and counts. *"draw a Numberlink puzzle and
+  solve it", "walls can be painted by dragging", "draw a tiling and solve it".*
+- [x] Paste and copy the library's grid text. *"says what is wrong with an
+  invalid puzzle or a bad paste", "a link carries the puzzle";
+  `tests/test_web_grid.py` checks that the page reads grid text exactly as
+  Python does on 1,500 random texts.*
+- [x] Load an example. *`tests/test_web_grid.py` solves every example and
+  checks it has as many answers as its name says.*
+- [x] Share by link. *"a link carries the puzzle".*
+
+**Solving**
+
+- [x] Runs in the browser, in a web worker, on the same Python library through
+  Pyodide 314.0.8, served from the page's own folder.
+- [x] Shows the solution on the grid, whether it is the only one, and a
+  difficulty rating (above 144 open squares, or 48 for tiling, by a button).
+  *"says when there is more than one solution", "a large puzzle is rated only
+  when asked".*
+- [x] Cancel always works, also with Escape. *"Cancel stops a long solve, and
+  the page still works", "Cancel during the rating keeps the answer".*
+- [x] Says plainly when there is no solution, the puzzle is not valid, or it is
+  likely to be too large. *"says when there is no solution, and why if it can",
+  "says what is wrong with...", "warns about a puzzle likely to be too large".*
+- [x] The limit is measured: see above.
+
+**Tests**
+
+- [x] Playwright: draw, solve, cancel, no solution, more than one, a bad paste,
+  a phone-width screen.
+- [x] Browser and command line agree on 121 puzzles: the verdict, the solution
+  and the score the command line prints with `--backend builtin --difficulty`.
+  *`agreement.spec.mjs`, `cli_answers.py`.*
+- [x] Screenshots at phone and desktop width: [`screenshots/`](screenshots).
+
+**Ready for visitors**
+
+- [x] Every file comes from the page's own folder by relative links; a
+  content security policy forbids anything else. *"nothing leaves the page's
+  own folder, and nothing is kept about the visitor".*
+- [x] No cookies, accounts, analytics or data sent anywhere. The only thing kept
+  is the browser's offline copy of the page's own files. A shared link holds the
+  puzzle after `#`, which browsers do not send to servers. *Same test.*
+- [x] Keyboard: the whole page, including drawing. *"the keyboard alone can draw
+  and solve".*
+- [ ] Screen reader: squares, controls and results are labelled and announced
+  (*"controls have names, and the layout fits the screen"*), but **no screen
+  reader was actually run**.
+- [x] Chrome, Firefox and Safari's engine: the Chromium, Firefox and WebKit
+  runs.
+- [x] A phone, as far as emulation goes: **no real phone was used**, and no
+  real finger swiped a large grid. *"a grid too big for the screen can be
+  swiped" checks the setting that allows it.*
+- [x] Works offline after the first load. *"works without a server after the
+  first load".*
+- [x] A new release reaches returning visitors, and a second copy of the page
+  on the same site leaves the first one's offline files alone.
+  *`update.spec.mjs`.*
+- [x] Download size and first-load time measured, above.
+- [x] Licence texts for everything shipped, under
+  [`web/licences/`](../web/licences), linked from the foot of the page: CPython
+  and what it bundles (HACL*, bzip2, xz, SQLite, zstd), Emscripten, Pyodide
+  and the two small packages inside it, and this repository's GPL-3.0.
+
+**Build and documents**
+
+- [x] One command: `python tools/build_web.py`.
+- [x] Nothing published, GitHub Pages not turned on.
+
+Browsers need module workers and `DecompressionStream`: by their makers'
+documentation that is Chrome 80, Firefox 114 and Safari 16.4 or later. Only the
+current versions were tested.
+
+## Not checked
+
+- No real phone, and not real Safari, Firefox for Android or Chrome on iOS.
+  "Phone" above means Playwright's iPhone 13 and Pixel 7 profiles, and
+  "Safari's engine" means Playwright's WebKit.
+- No real screen reader (NVDA, JAWS, VoiceOver, TalkBack). The tests check
+  names, roles and keyboard use, which is not the same as hearing it.
+- No real web host, slow processor or metered connection. Load times come from
+  this machine with a throttled local server.
+- No automated accessibility scanner: that would have been a new dependency.

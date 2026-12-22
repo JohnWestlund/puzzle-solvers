@@ -14,8 +14,8 @@ be cut out of the built wheel.
 
 | option | licence | speed | what it takes |
 |---|---|---|---|
-| **A. built-in solver (current default)** | clean | 12x12 under a second, 14x14 seconds, 16x16 often minutes | nothing |
-| B. python-sat wheel as it is | Lingeling's terms apply | 30x30 region | `--engine python-sat`; your judgement on the licence |
+| **A. built-in solver (current default)** | clean | answers up to 18x18 in seconds; a 10x10 with no answer can take over a minute | nothing |
+| B. python-sat wheel as it is | Lingeling's terms apply | that 10x10 took 1.4 s in the browser; large boards were not timed | `--engine python-sat`; your judgement on the licence |
 | C. build python-sat for Pyodide without Lingeling | clean | as B | the Emscripten toolchain, a new build dependency |
 
 **Recommendation: C**, when you are happy to add Emscripten as a build-time
@@ -23,7 +23,7 @@ dependency; publish with A until then if the speed is enough. I did not add
 it, because new dependencies need your yes. Ratings would then also match the
 command line's exactly.
 
-The same licence matters if you ever bundle python-sat elsewhere, for example
-inside the game. Using it on your own machine to generate level packs is a
-different act from shipping it; whether your use counts as "commercial" is a
-question for you, not one I can settle.
+The same licence matters wherever python-sat is bundled and shipped. Using it
+on your own machine to generate level packs is a different act from shipping
+it; whether your use counts as "commercial" is a question for you, not one I
+can settle.

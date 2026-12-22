@@ -1,6 +1,7 @@
 // Download size, load time and how large a puzzle the browser can manage.
 //   python tools/build_web.py && python tests/web/limit_cases.py
-//   node tests/web/measure.mjs load | limits [file.json]
+//   node tests/web/measure.mjs load | limits [file.json [solve-only]]
+import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { extname, join, relative } from "node:path";
@@ -35,20 +36,26 @@ function serve({ bytesPerSecond = Infinity, delay = 0 } = {}) {
       return;
     }
     const type = extname(path);
+    let status = 200;
     const headers = { "Content-Type": TYPES[type] ?? "application/octet-stream" };
     if (PACKED.has(type)) {
       body = gzipSync(body, { level: 6 });
       headers["Content-Encoding"] = "gzip";
     }
-    headers["Content-Length"] = body.length;
     headers["Cache-Control"] = "max-age=600";
+    headers.ETag = `"${createHash("sha1").update(body).digest("base64url")}"`;
+    if (request.headers["if-none-match"] === headers.ETag) {
+      body = Buffer.alloc(0);
+      status = 304;
+    }
+    headers["Content-Length"] = body.length;
     sent.requests += 1;
     sent.bytes += body.length;
     const now = Date.now();
     const start = Math.max(now + delay, free);
     const took = (body.length / bytesPerSecond) * 1000;
     free = start + took;
-    setTimeout(() => response.writeHead(200, headers).end(body), start + took - now);
+    setTimeout(() => response.writeHead(status, headers).end(body), start + took - now);
   });
   return new Promise((done) => server.listen(0, "127.0.0.1", () =>
     done({ server, sent, address: `http://127.0.0.1:${server.address().port}/` })));
@@ -126,6 +133,12 @@ async function limits() {
       }
       solved.push((Date.now() - start) / 1000);
       start = Date.now();
+      if (process.argv[4] === "solve-only") {
+        const cancel = page.locator("#cancel");
+        if (await cancel.isEnabled()) await cancel.click();
+        await page.locator("#solve:not([disabled])").waitFor();
+        continue;
+      }
       if (await page.locator("#rating").textContent() === "") continue;    // no answer
       if (await page.locator("#rate").isVisible()) await page.click("#rate");
       try {

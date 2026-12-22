@@ -148,17 +148,9 @@ def _solve(puzzle) -> dict:
     return reply
 
 
-def _words(score: float) -> str:
-    """Bands for difficulty.rate()'s score; see docs/RATING.md."""
-    for limit, word in ((1, "very easy"), (4, "easy"), (7, "medium"), (10, "hard")):
-        if score < limit:
-            return word
-    return "very hard"
-
-
 def _rate(puzzle) -> dict:
     rating = difficulty.rate(puzzle, _engine(), lookahead=False)
-    return {"ok": True, "rating": rating, "words": _words(rating["score"])}
+    return {"ok": True, "rating": rating, "words": difficulty.words(rating["score"])}
 
 
 def handle(request: str) -> str:

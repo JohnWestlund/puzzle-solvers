@@ -140,5 +140,17 @@ Each entry: what, why, how to undo.
   Playwright container image, because this machine only had Chromium.
 - **What:** licence texts in `web/licences/` were copied from CPython's source
   release, Debian/Ubuntu packages and the python-sat source release.
+- **What:** both commands gained `--difficulty`, which prints the score the
+  page shows; `tiling` also gained `--backend auto|builtin` for it.
+- **Why:** `-v` prints a different, older rating on small grids, so the command
+  line had no way to show the page's score.
+- **Undo:** delete `_print_difficulty` and the two options in
+  `puzzlesolvers/cli.py`.
+- **What:** size warnings start above 18x18 (Numberlink) and 24x24 (tiling).
+- **Why:** docs/WEB.md has the timings. Puzzles with no solution can be slow at
+  much smaller sizes, so a solve running 10 seconds says so.
+- **What:** on a touch screen, a grid too big to show whole pans when swiped,
+  and drag-painting is off for it.
+- **Why:** otherwise the off-screen squares could not be reached.
 - **Step 6 (a new puzzle type) was left out**, as the task says to do rather
   than run short on the page.
