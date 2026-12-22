@@ -3,46 +3,15 @@ import {
   MAX_PIECES, MAX_SIDE, OPEN, WALL,
   formatGrid, openCells, parseGrid, parsePaste, shapeText,
 } from "./grid.js";
+import { EXAMPLES, PRESETS } from "./examples.js";
 
 const $ = (id) => document.getElementById(id);
 
 // Larger than this and the browser may take minutes; docs/WEB.md has the timings.
 const NUMBERLINK_WARN = 196;            // open squares (14 x 14)
 const TILING_WARN = 120;                // squares to cover
-
-const PRESETS = {
-  "Domino": "2",
-  "I tetromino": "4", "O tetromino": "2.2", "T tetromino": "3.-1,1",
-  "S tetromino": "-1,2.2", "L tetromino": "1.1.2",
-  "F pentomino": "-1,2.2.-1,1", "I pentomino": "5", "L pentomino": "1.1.1.2",
-  "N pentomino": "-1,1.2.1.1", "P pentomino": "2.2.1", "T pentomino": "3.-1,1.-1,1",
-  "U pentomino": "1,-1,1.3", "V pentomino": "1.1.3", "W pentomino": "1.2.-1,2",
-  "X pentomino": "-1,1.3.-1,1", "Y pentomino": "-1,1.2.-1,1.-1,1",
-  "Z pentomino": "2.-1,1.-1,2",
-  "Single square": "1",
-};
-
-const PENTOMINOES = Object.entries(PRESETS)
-  .filter(([name]) => name.endsWith("pentomino")).map(([, text]) => text);
-
-const EXAMPLES = {
-  numberlink: [
-    ["5 × 5, one answer", "B,A,2,C.1,B,A,C,E.1,F,3.1,E,1,D,1.3,F,D"],
-    ["7 × 7 with walls", "B,6.3,E,1,C,1.1,D,1,-1,1,E,D.1,B,1,-1,3.3,C,1,A,1.1,-1,A,4.7"],
-    ["More than one answer", "A,2,B.4.A,2,B"],
-    ["No answer", "A,3,B.5.A,3,B"],
-    ["12 × 12", "12.C,1,B,C,G,1,F,4,G.6,E,1,L,3.12.1,F,3,B,1,O,1,A,L,1.1,I,3,O,6.6,J,4,H."
-      + "D,2,D,2,N,5.N,2,J,6,H,1.I,6,A,4.M,6,K,4.9,M,K,E,1"],
-  ],
-  tiling: [
-    ["Tetrominoes around holes",
-      "-b '\\-1,4.6.6.6.1,-1,4.1,-1,4' -p '4' '1.1.2' '2.2' '2.2' '2.2' '-1,2.2' '-1,2.2' "
-      + "'-1,2.2' --rotate"],
-    ["Twelve pentominoes, 10 × 6",
-      `-b '10.10.10.10.10.10' -p ${PENTOMINOES.map((p) => `'${p}'`).join(" ")} --rotate --reflect`],
-    ["No answer", "-b '4.4' -p '3.-1,1' '3.-1,1' --rotate"],
-  ],
-};
+// Above this many open squares the difficulty is worked out only when asked for.
+const RATE_AT_ONCE = { numberlink: 144, tiling: 48 };
 
 // ---------------------------------------------------------------- the puzzle
 
@@ -454,6 +423,7 @@ function changed({ pieces = false, keepHash = false } = {}) {
     state.answer = null;
     showStatus("", "Changed since it was last solved.");
     $("rating").textContent = "";
+    $("rate").hidden = true;
     $("solution-text").hidden = true;
   }
   if (!keepHash && location.hash) history.replaceState(null, "", location.pathname + location.search);
@@ -466,11 +436,12 @@ function changed({ pieces = false, keepHash = false } = {}) {
   warnAboutSize();
 }
 
+const openSquares = () => (state.type === "tiling"
+  ? openCells(state.tiling.cells).length
+  : state.numberlink.cells.flat().filter((c) => c !== WALL).length);
+
 function warnAboutSize() {
-  const open = state.type === "tiling"
-    ? openCells(state.tiling.cells).length
-    : state.numberlink.cells.flat().filter((c) => c !== WALL).length;
-  const big = open > (state.type === "tiling" ? TILING_WARN : NUMBERLINK_WARN);
+  const big = openSquares() > (state.type === "tiling" ? TILING_WARN : NUMBERLINK_WARN);
   $("size-warning").hidden = !big;
   $("size-warning").textContent = big
     ? "This is likely to be too large for the browser: it may take many minutes or not finish. "
@@ -520,6 +491,8 @@ function load(puzzle) {
 
 // ------------------------------------------------------------------ the link
 
+let linkError = "";
+
 function linkFor() {
   const params = new URLSearchParams();
   if (state.type === "numberlink") {
@@ -536,6 +509,7 @@ function linkFor() {
   return `${location.href.split("#")[0]}#${query}`;
 }
 
+// True if the address held a puzzle and it is now drawn.
 function loadLink() {
   if (location.hash.length < 2) return false;
   const params = new URLSearchParams(location.hash.slice(1));
@@ -549,7 +523,8 @@ function loadLink() {
       });
     } else return false;
   } catch (error) {
-    $("paste-error").textContent = `The link does not hold a puzzle this page can read. ${error.message}`;
+    linkError = `The link does not hold a puzzle this page can read. ${error.message}`;
+    $("paste-error").textContent = linkError;
     return false;
   }
   refresh({ keepHash: true });
@@ -608,8 +583,10 @@ function stop(message) {
   waiting = null;
   serial++;
   busy = false;
-  if (state.answer) $("rating").textContent = "Difficulty: not worked out (cancelled).";
-  else {
+  if (state.answer) {
+    $("rating").textContent = "Difficulty: not worked out (cancelled).";
+    $("rate").hidden = false;
+  } else {
     showStatus("cancelled", message);
     $("rating").textContent = "";
   }
@@ -640,6 +617,7 @@ async function solve() {
   state.answer = null;
   drawGrid();
   $("rating").textContent = "";
+  $("rate").hidden = true;
   $("solution-text").hidden = true;
   showStatus("busy", "Solving…");
   $("cancel").focus({ preventScroll: true });
@@ -660,17 +638,34 @@ async function solve() {
     $("solution-text").textContent = reply.text;
     $("solution-text").hidden = false;
     drawGrid();
-    $("rating").textContent = "Working out the difficulty…";
-    const rated = await ask(request("rate"));
-    if (serial !== id + 1) return;
-    $("rating").textContent = !rated.ok ? `Difficulty: not available. ${rated.error}`
-      : `Difficulty: ${rated.words} (score ${rated.rating.score.toFixed(2)}).`
-        + (reply.status === "multiple" ? " Only a rough guide when there are several answers." : "");
+    if (openSquares() > RATE_AT_ONCE[state.type]) {
+      $("rating").textContent = "Difficulty: not worked out. For a puzzle this large it can "
+        + "take many minutes.";
+      $("rate").hidden = false;
+    } else if (!await rate()) return;
   }
-  const heldFocus = document.activeElement === $("cancel") || document.activeElement === document.body;
+  finish();
+}
+
+/** Ask for the difficulty of the solved puzzle. False if cancelled meanwhile. */
+async function rate() {
+  $("rating").textContent = "Working out the difficulty…";
+  const several = state.answer.status === "multiple";
+  const id = serial + 1;
+  const rated = await ask(request("rate"));
+  if (serial !== id) return false;
+  $("rating").textContent = !rated.ok ? `Difficulty: not available. ${rated.error}`
+    : `Difficulty: ${rated.words} (score ${rated.rating.score.toFixed(2)}).`
+      + (several ? " Only a rough guide when there are several answers." : "");
+  return true;
+}
+
+/** The solver is free again; put the focus somewhere useful. */
+function finish() {
+  const lost = [$("cancel"), $("rate"), document.body].includes(document.activeElement);
   busy = false;
   buttons();
-  if (heldFocus) $("solve").focus({ preventScroll: true });
+  if (lost) $("solve").focus({ preventScroll: true });
 }
 
 // ------------------------------------------------------------------- offline
@@ -792,6 +787,14 @@ $("copy-link").addEventListener("click", () => {
 });
 
 $("solve").addEventListener("click", solve);
+$("rate").addEventListener("click", async () => {
+  if (!ready || busy) return;
+  busy = true;
+  buttons();
+  $("cancel").focus({ preventScroll: true });
+  $("rate").hidden = true;
+  if (await rate()) finish();
+});
 $("cancel").addEventListener("click", () => {
   if (!busy) return;
   stop("Cancelled.");
@@ -817,4 +820,5 @@ startWorker();
 if (!loadLink()) {
   load({ type: "numberlink", grid: EXAMPLES.numberlink[0][1], fill: true });
   refresh({ keepHash: true });
+  $("paste-error").textContent = linkError;       // drawing the example cleared it
 }

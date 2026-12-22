@@ -1,0 +1,51 @@
+import { expect, test as base } from "playwright/test";
+
+/** Every test fails on a script error or a blocked resource. */
+export const test = base.extend({
+  page: async ({ page }, use) => {
+    const problems = [];
+    page.on("pageerror", (error) => problems.push(error.message));
+    page.on("console", (message) => {
+      if (message.type() === "error") problems.push(message.text());
+    });
+    await use(page);
+    expect(problems).toEqual([]);
+  },
+});
+export { expect };
+
+export async function open(page, address = "./") {
+  await page.goto(address);
+  await expect(page.locator("#solve")).toBeEnabled();
+}
+
+export async function paste(page, text) {
+  await page.fill("#text", text);
+  await page.click("#use-text");
+}
+
+/** Press Solve and wait for the answer and its rating. */
+export async function solve(page) {
+  await page.click("#solve");
+  await finished(page);
+}
+
+export async function finished(page) {
+  await expect(page.locator("#status")).not.toHaveAttribute("data-kind", "busy");
+  await expect(page.locator("#solve")).toBeEnabled();
+}
+
+export const cell = (page, x, y) => page.locator(`#grid .cell[data-x="${x}"][data-y="${y}"]`);
+
+export const kind = (page) => page.locator("#status").getAttribute("data-kind");
+
+export async function setSize(page, width, height) {
+  for (const [box, value] of [["#width", width], ["#height", height]]) {
+    await page.fill(box, String(value));
+    await page.locator(box).dispatchEvent("change");
+  }
+}
+
+/** Two paths that would have to cross: no answer, and very long to prove it. */
+export const hard = (side) =>
+  [`A,${side - 2},B`, ...Array(side - 2).fill(String(side)), `B,${side - 2},A`].join(".");

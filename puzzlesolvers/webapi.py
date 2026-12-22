@@ -157,7 +157,7 @@ def _words(score: float) -> str:
 
 
 def _rate(puzzle) -> dict:
-    rating = difficulty.rate(puzzle, _engine())
+    rating = difficulty.rate(puzzle, _engine(), lookahead=False)
     return {"ok": True, "rating": rating, "words": _words(rating["score"])}
 
 

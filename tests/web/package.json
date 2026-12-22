@@ -1,0 +1,11 @@
+{
+  "name": "puzzle-solvers-web-tests",
+  "private": true,
+  "description": "Browser tests for web/. Development only: nothing here is shipped.",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}

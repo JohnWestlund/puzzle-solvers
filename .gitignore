@@ -3,3 +3,6 @@ __pycache__/
 .pytest_cache/
 dist/
 .cache/
+tests/web/node_modules/
+tests/web/test-results/
+tests/web/cases.json

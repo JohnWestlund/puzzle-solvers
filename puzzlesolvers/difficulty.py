@@ -88,7 +88,7 @@ def conflicts(puzzle, engine: str | None = None) -> int:
         return (sat.accum_stats() or {}).get("conflicts", 0)
 
 
-def rate(puzzle, engine: str | None = None) -> dict:
+def rate(puzzle, engine: str | None = None, lookahead: bool = True) -> dict:
     """``{"score", "conflicts", "lookahead": {"rounds", "undecided"}}``.
 
     ``score`` and ``conflicts`` (the plain mean) are over the eight
@@ -96,17 +96,20 @@ def rate(puzzle, engine: str | None = None) -> dict:
 
     Conflicts are counted by python-sat. ``engine="builtin"`` counts them with
     :mod:`puzzlesolvers.cdcl` instead, which needs nothing installed and gives
-    somewhat different numbers.
+    somewhat different numbers. ``lookahead=False`` leaves that part out, which
+    saves much time on large tiling boards; the score is the same.
     """
     if engine != "builtin" and not numberlink_sat.available():
         raise ImportError("rating needs python-sat: pip install python-sat")
     spent = [conflicts(orientation(puzzle, k), engine) for k in range(8)]
-    look = deduce.solve(puzzle.logic_model(), limit=2, branch=False)
-    return {
+    rating = {
         "score": round(sum(math.log2(1 + c) for c in spent) / 8, 3),
         "conflicts": round(sum(spent) / 8, 1),
-        "lookahead": {"rounds": look.rounds, "undecided": look.undecided},
     }
+    if lookahead:
+        look = deduce.solve(puzzle.logic_model(), limit=2, branch=False)
+        rating["lookahead"] = {"rounds": look.rounds, "undecided": look.undecided}
+    return rating
 
 
 def order(rating: dict) -> tuple:
