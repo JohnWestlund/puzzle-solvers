@@ -51,6 +51,8 @@ def numberlink_main(argv: list[str] | None = None, prog: str | None = None) -> i
     ap.add_argument("--backend", choices=BACKENDS, default="auto",
                     help="solver: auto takes SAT when python-sat is installed")
     args = ap.parse_args(argv)
+    if args.max == 0:
+        ap.error("-m must be at least 1, or -1 for all")
     if args.backend == "sat" and not numberlink_sat.available():
         ap.error("--backend sat needs python-sat: pip install python-sat")
 

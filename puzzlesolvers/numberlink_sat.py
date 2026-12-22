@@ -27,6 +27,7 @@ from .core import SearchBudgetExceeded, SearchStats
 
 try:                                    # optional extra: pip install .[sat]
     from pysat.solvers import Solver as _Solver
+    from pysolvers import error as _SolverError
 except ImportError:                     # pragma: no cover - depends on install
     _Solver = None
 
@@ -190,8 +191,8 @@ def solutions(puzzle, limit: int | None = None,
     """Yield distinct solutions of ``puzzle``, at most ``limit``.
 
     If ``stats`` is given, ``nodes`` counts SAT decisions, ``guesses`` counts
-    conflicts and ``max_nodes`` limits the conflicts. These are not comparable
-    with the search backend's counters. ``shortcut=False`` skips the
+    conflicts and ``max_nodes`` limits the conflicts counted on that object.
+    These are not comparable with the search backend's counters. ``shortcut=False`` skips the
     parity test and leaves everything to the SAT model (for cross-checks).
     """
     if _Solver is None:
@@ -209,18 +210,23 @@ def solutions(puzzle, limit: int | None = None,
     spent = [0, 0]                      # decisions, conflicts already counted
     with _Solver(name=ENGINE, bootstrap_with=model.clauses) as sat:
         while True:
-            if budget is None:
-                ok = sat.solve()
-            else:
-                sat.conf_budget(max(1, budget - spent[1]))
-                ok = sat.solve_limited()
+            try:
+                if budget is None:
+                    ok = sat.solve()
+                else:
+                    sat.conf_budget(max(1, budget - stats.guesses))
+                    ok = sat.solve_limited()
+            except _SolverError as error:       # Ctrl-C arrives this way
+                if "interrupt" in str(error).lower():
+                    raise KeyboardInterrupt from error
+                raise
             totals = sat.accum_stats() or {}
             decisions, conflicts = totals.get("decisions", 0), totals.get("conflicts", 0)
             stats.nodes += decisions - spent[0]
             stats.guesses += conflicts - spent[1]
             spent = [decisions, conflicts]
-            if ok is None:
-                raise SearchBudgetExceeded(conflicts)
+            if ok is None or (budget is not None and stats.guesses > budget):
+                raise SearchBudgetExceeded(stats.guesses)
             if not ok:
                 return
             n_edges = len(model.edges)

@@ -1,8 +1,10 @@
 """The two Numberlink backends, and choosing between them."""
 
 import random
+import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -81,6 +83,45 @@ def test_budget(backend):
     p = Numberlink.from_text("A,7.8.8.B,7.8.8.7,A.7,B")
     with pytest.raises(SearchBudgetExceeded):
         list(p.solutions(stats=SearchStats(max_nodes=2), backend=backend))
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
+@pytest.mark.parametrize("limit", [0, -1])
+def test_limit_below_one_gives_nothing(backend, limit):
+    assert Numberlink.from_text("A,3,A").count(limit, backend=backend) == 0
+
+
+@needs_sat
+def test_sat_budget_is_cumulative_and_not_overshot():
+    p = Numberlink.from_text("A,4,A")
+    stats = SearchStats(max_nodes=0, guesses=1)     # already over budget
+    with pytest.raises(SearchBudgetExceeded):
+        list(p.solutions(stats=stats, backend="sat"))
+
+
+@needs_sat
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX signals")
+def test_ctrl_c_during_sat_is_a_keyboard_interrupt():
+    # Two paths that would have to cross: hopeless, and slow for SAT to prove.
+    # The signal has to come from outside: the solver holds Python's lock.
+    code = ("from puzzlesolvers import Numberlink\n"
+            "p = Numberlink(16, 16, {'A': ((0, 0), (15, 15)), 'B': ((15, 0), (0, 15))})\n"
+            "print('solving', flush=True)\n"
+            "try:\n"
+            "    p.count(2, backend='sat')\n"
+            "    print('finished first')\n"
+            "except KeyboardInterrupt:\n"
+            "    print('interrupted')\n")
+    with subprocess.Popen([sys.executable, "-c", code], cwd=ROOT, text=True,
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE) as child:
+        try:
+            assert child.stdout.readline() == "solving\n"
+            time.sleep(2)
+            child.send_signal(signal.SIGINT)
+            out, err = child.communicate(timeout=60)
+        finally:
+            child.kill()
+    assert out == "interrupted\n", out + err
 
 
 def test_unknown_backend():

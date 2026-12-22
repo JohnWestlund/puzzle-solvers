@@ -16,7 +16,7 @@ Every puzzle type has the same interface:
 ```python
 from puzzlesolvers import Numberlink
 
-p = Numberlink.from_text("A,3,B.5.A,3,B")
+p = Numberlink.from_text("A,2,B.4.A,2,B")
 p.solve()            # first solution, or None
 p.count(limit=2)     # 1 means the puzzle is unique
 p.check(solution)    # [] if valid, else a list of problems
@@ -49,7 +49,7 @@ Coordinates are `(x, y)`: x is the column, y the row, `(0, 0)` top left.
 ## Command line
 
 ```
-python -m puzzlesolvers numberlink -g 'A,3,B.5.A,3,B'          # solve
+python -m puzzlesolvers numberlink -g 'A,2,B.4.A,2,B'          # solve
 python -m puzzlesolvers numberlink -g '...' -m -1 -v           # all solutions + rating
 python -m puzzlesolvers numberlink --generate 7x7 --pairs 7 --seed 3
 python -m puzzlesolvers tiling -b '4.4' -p '2.2' '2.2'
@@ -69,7 +69,17 @@ column's later branches, so identical pieces never produce duplicate answers.
 The 6x10 pentomino board solves in a fraction of a second; all 8 tilings of
 3x20 take a few seconds.
 
-**Numberlink** grows each path from both ends and always extends the most
+**Numberlink** has two backends that give the same answers. `search` uses only
+the standard library. `sat` needs the optional python-sat package
+(`pip install '.[sat]'`) and is far faster on large grids. The default,
+`auto`, takes `sat` when it is installed; choose with `backend=` or
+`--backend`. `python tools/crosscheck.py` compares the two on random puzzles.
+Before either starts, a checkerboard count rejects puzzles that cannot work.
+
+The SAT model has a variable per edge between cells and per (cell, label), and
+forbids closed loops as the solver proposes them.
+
+The search backend grows each path from both ends and always extends the most
 constrained tip (a tip with one move is forced). It prunes only with exact
 consequences of the rules, so it never loses a real solution:
 
@@ -80,9 +90,7 @@ consequences of the rules, so it never loses a real solution:
 
 Solutions are distinct *paths*. Two paths can colour the same cells only if a
 path runs alongside itself, and such a puzzle is never unique anyway; the
-generator never builds one. Unique 9x9 puzzles generate in seconds and 10x10
-in under a minute; bigger grids need a faster backend (a SAT model is the
-natural next step).
+generator never builds one.
 
 **Ratings** come from the solver's own search: states visited, decision points
 with more than one live option, and the deepest chain of stacked guesses.

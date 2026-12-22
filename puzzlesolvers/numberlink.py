@@ -132,6 +132,8 @@ class Numberlink:
         """Yield distinct solutions (distinct paths), at most ``limit``."""
         if backend not in BACKENDS:
             raise ValueError(f"backend must be one of {BACKENDS}, not {backend!r}")
+        if limit is not None and limit <= 0:
+            return iter(())
         if backend == "auto":
             use_sat = stats is None and numberlink_sat.available()
             backend = "sat" if use_sat else "search"
