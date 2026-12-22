@@ -21,7 +21,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import difficulty, gridfmt
+from . import difficulty, gridfmt, numberlink_sat
 from .numberlink import Numberlink
 from .tiling import Tiling
 
@@ -122,12 +122,20 @@ def _why_none(puzzle) -> str:
     return ""
 
 
+def _engine() -> str | None:
+    """python-sat where the page ships it, else the built-in solver."""
+    return None if numberlink_sat.available() else "builtin"
+
+
 def _solve(puzzle) -> dict:
     solutions = []
     reason = _why_none(puzzle)
     if not reason:
-        for solution in puzzle.solutions(2):
-            solutions.append(solution)
+        if isinstance(puzzle, Numberlink):
+            found = puzzle.solutions(2, backend="sat" if _engine() is None else "builtin")
+        else:
+            found = puzzle.solutions(2)
+        solutions.extend(found)
     status = ("none", "unique", "multiple")[len(solutions)]
     reply = {"ok": True, "status": status, "reason": reason, "solution": None, "text": ""}
     if solutions:
@@ -149,7 +157,7 @@ def _words(score: float) -> str:
 
 
 def _rate(puzzle) -> dict:
-    rating = difficulty.rate(puzzle)
+    rating = difficulty.rate(puzzle, _engine())
     return {"ok": True, "rating": rating, "words": _words(rating["score"])}
 
 

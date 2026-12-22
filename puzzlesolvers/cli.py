@@ -53,7 +53,8 @@ def numberlink_main(argv: list[str] | None = None, prog: str | None = None) -> i
     ap.add_argument("-c", "--color", action="store_true")
     ap.add_argument("-v", "--verbose", action="count", default=0, help="also print the rating")
     ap.add_argument("--backend", choices=BACKENDS, default="auto",
-                    help="solver: auto takes SAT when python-sat is installed")
+                    help="solver: auto takes SAT when python-sat is installed; "
+                         "builtin is the pure-Python SAT solver the web page uses")
     args = ap.parse_args(argv)
     if args.max == 0:
         ap.error("-m must be at least 1, or -1 for all")
@@ -84,8 +85,8 @@ def numberlink_main(argv: list[str] | None = None, prog: str | None = None) -> i
     if args.verbose or args.generate:
         if puzzle.open_cells <= LARGE:
             _print_rating(puzzle.rate())
-        elif numberlink_sat.available():
-            look = difficulty.rate(puzzle)
+        elif args.backend == "builtin" or numberlink_sat.available():
+            look = difficulty.rate(puzzle, "builtin" if args.backend == "builtin" else None)
             print(f"Difficulty: score {look['score']} (mean SAT conflicts {look['conflicts']}, "
                   f"look-ahead rounds {look['lookahead']['rounds']}, "
                   f"left open {look['lookahead']['undecided']})")

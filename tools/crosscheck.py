@@ -111,8 +111,12 @@ def main(argv=None) -> int:
     ap.add_argument("--count", type=int, default=6000)
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--progress", type=int, default=500)
+    ap.add_argument("--sat", choices=("sat", "builtin"), default="sat",
+                    help="which SAT solver to set against the search backend")
     args = ap.parse_args(argv)
-    if not numberlink_sat.available():
+    sat = args.sat
+    engine = "builtin" if sat == "builtin" else None
+    if sat == "sat" and not numberlink_sat.available():
         ap.error("needs python-sat: pip install python-sat")
 
     outcomes: Counter = Counter()
@@ -122,18 +126,19 @@ def main(argv=None) -> int:
     bad = 0
     for n, (kind, p) in enumerate(puzzles(args.count, args.seed), 1):
         results = {}
-        for backend in ("sat", "search"):
+        for backend in (sat, "search"):
             start = time.perf_counter()
             results[backend] = answer(p, backend)
             spent = time.perf_counter() - start
             seconds[backend] += spent
             slowest[backend] = max(slowest[backend], spent)
-        (a, a_bad, a_keys), (b, b_bad, b_keys) = results["sat"], results["search"]
+        (a, a_bad, a_keys), (b, b_bad, b_keys) = results[sat], results["search"]
         if a == b == 1 and a_keys != b_keys:
             a_bad = a_bad + ["unique, but the two solutions differ"]
         if not p.parity_ok():
             outcomes["parity"] += 1
-            if next(numberlink_sat.solutions(p, 1, shortcut=False), None) is not None:
+            if next(numberlink_sat.solutions(p, 1, shortcut=False, engine=engine),
+                    None) is not None:
                 a_bad = a_bad + ["parity_ok() rejects a puzzle that SAT solves"]
             if p.width * p.height <= RAW_SEARCH_CELLS:
                 outcomes["raw search"] += 1
@@ -145,7 +150,7 @@ def main(argv=None) -> int:
         if a != b or a_bad or b_bad:
             bad += 1
             print(f"MISMATCH #{n} {kind} {p.width}x{p.height} fill={p.fill} "
-                  f"{p.to_text()!r}: sat {a} search {b} {a_bad + b_bad}", flush=True)
+                  f"{p.to_text()!r}: {sat} {a} search {b} {a_bad + b_bad}", flush=True)
         outcomes[kind, ("unsolvable", "unique", "several")[b]] += 1
         sizes[max(p.width, p.height)] += 1
         if args.progress and n % args.progress == 0:
@@ -161,8 +166,8 @@ def main(argv=None) -> int:
           f"{outcomes['raw search']} on the raw search)")
     print(f"  unsolvable otherwise: {outcomes['searched']}")
     print("  longest side: " + "  ".join(f"{s}:{sizes[s]}" for s in sorted(sizes)))
-    for backend in ("sat", "search"):
-        print(f"  {backend:6} total {seconds[backend]:.1f} s, slowest {slowest[backend]:.2f} s")
+    for backend in (sat, "search"):
+        print(f"  {backend:7} total {seconds[backend]:.1f} s, slowest {slowest[backend]:.2f} s")
     return 1 if bad else 0
 
 

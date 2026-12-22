@@ -15,7 +15,7 @@ with how long people take, so treat the order as an estimate.
 rounds of look-ahead, and how many variables are still open when those stop
 helping (0 means the puzzle yields to them completely).
 
-Needs python-sat.
+Needs python-sat, or ``engine="builtin"``.
 """
 
 from __future__ import annotations
@@ -70,35 +70,37 @@ def orientation(puzzle, k: int):
     raise TypeError(f"cannot rate {type(puzzle).__name__}")
 
 
-def conflicts(puzzle) -> int:
+def conflicts(puzzle, engine: str | None = None) -> int:
     """SAT conflicts spent finding up to two solutions."""
     if isinstance(puzzle, Numberlink):
         stats = SearchStats()
-        for _ in numberlink_sat.solutions(puzzle, 2, stats, shortcut=False):
+        for _ in numberlink_sat.solutions(puzzle, 2, stats, shortcut=False, engine=engine):
             pass
         return stats.guesses
-    from pysat.solvers import Solver
-
     clauses, _ = puzzle.cnf()
     if any(not c for c in clauses):
         return 0
     n = len(puzzle.placement_list())
-    with Solver(name=numberlink_sat.ENGINE, bootstrap_with=clauses) as sat:
+    with numberlink_sat.solver(clauses, engine) as sat:
         if sat.solve():
             sat.add_clause([-v for v in sat.get_model() if 0 < v <= n])
             sat.solve()
         return (sat.accum_stats() or {}).get("conflicts", 0)
 
 
-def rate(puzzle) -> dict:
+def rate(puzzle, engine: str | None = None) -> dict:
     """``{"score", "conflicts", "lookahead": {"rounds", "undecided"}}``.
 
     ``score`` and ``conflicts`` (the plain mean) are over the eight
     orientations; the look-ahead figures do not depend on orientation.
+
+    Conflicts are counted by python-sat. ``engine="builtin"`` counts them with
+    :mod:`puzzlesolvers.cdcl` instead, which needs nothing installed and gives
+    somewhat different numbers.
     """
-    if not numberlink_sat.available():
+    if engine != "builtin" and not numberlink_sat.available():
         raise ImportError("rating needs python-sat: pip install python-sat")
-    spent = [conflicts(orientation(puzzle, k)) for k in range(8)]
+    spent = [conflicts(orientation(puzzle, k), engine) for k in range(8)]
     look = deduce.solve(puzzle.logic_model(), limit=2, branch=False)
     return {
         "score": round(sum(math.log2(1 + c) for c in spent) / 8, 3),

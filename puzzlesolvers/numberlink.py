@@ -35,7 +35,7 @@ from .core import Rating, SearchBudgetExceeded, SearchStats, is_cell
 
 Cell = tuple[int, int]
 EMPTY, WALL = -1, -2
-BACKENDS = ("auto", "search", "sat")
+BACKENDS = ("auto", "search", "sat", "builtin")
 
 
 class Numberlink:
@@ -160,6 +160,8 @@ class Numberlink:
             backend = "sat" if use_sat else "search"
         if backend == "sat":
             return numberlink_sat.solutions(self, limit, stats)
+        if backend == "builtin":
+            return numberlink_sat.solutions(self, limit, stats, engine="builtin")
         return self._search(limit, stats)
 
     def _search(self, limit: int | None,

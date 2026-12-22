@@ -23,6 +23,7 @@ from __future__ import annotations
 
 from typing import Iterator
 
+from . import cdcl
 from .core import SearchBudgetExceeded, SearchStats
 
 try:                                    # optional extra: pip install .[sat]
@@ -36,7 +37,22 @@ ENGINE = "cadical153"
 
 
 def available() -> bool:
+    """Whether python-sat is installed."""
     return _Solver is not None
+
+
+def solver(clauses, engine: str | None = None):
+    """A SAT solver holding ``clauses``: python-sat's, or with
+    ``engine="builtin"`` the much slower :mod:`puzzlesolvers.cdcl`."""
+    if engine == "builtin":
+        return cdcl.Solver(bootstrap_with=clauses)
+    if _Solver is None:
+        raise ImportError("the SAT backend needs python-sat: pip install python-sat")
+    return _Solver(name=ENGINE, bootstrap_with=clauses)
+
+
+# what a solver raises on Ctrl-C (the built-in one raises KeyboardInterrupt itself)
+_Errors = () if _Solver is None else (_SolverError,)
 
 
 class Model:
@@ -178,7 +194,8 @@ class Model:
 
 def solutions(puzzle, limit: int | None = None,
               stats: SearchStats | None = None,
-              shortcut: bool = True) -> Iterator[dict]:
+              shortcut: bool = True,
+              engine: str | None = None) -> Iterator[dict]:
     """Yield distinct solutions of ``puzzle``, at most ``limit``.
 
     If ``stats`` is given, ``nodes`` counts SAT decisions, ``guesses`` counts
@@ -186,7 +203,7 @@ def solutions(puzzle, limit: int | None = None,
     These are not comparable with the search backend's counters. ``shortcut=False`` skips the
     parity test and leaves everything to the SAT model (for cross-checks).
     """
-    if _Solver is None:
+    if engine != "builtin" and _Solver is None:
         raise ImportError("the SAT backend needs python-sat: pip install python-sat")
     stats = stats if stats is not None else SearchStats()
     if limit is not None and limit <= 0:
@@ -199,7 +216,7 @@ def solutions(puzzle, limit: int | None = None,
     budget = stats.max_nodes
     found = 0
     spent = [0, 0]                      # decisions, conflicts already counted
-    with _Solver(name=ENGINE, bootstrap_with=model.clauses) as sat:
+    with solver(model.clauses, engine) as sat:
         while True:
             try:
                 if budget is None:
@@ -207,7 +224,7 @@ def solutions(puzzle, limit: int | None = None,
                 else:
                     sat.conf_budget(max(1, budget - stats.guesses))
                     ok = sat.solve_limited()
-            except _SolverError as error:       # Ctrl-C arrives this way
+            except _Errors as error:            # Ctrl-C arrives this way
                 if "interrupt" in str(error).lower():
                     raise KeyboardInterrupt from error
                 raise
