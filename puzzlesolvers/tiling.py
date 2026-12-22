@@ -18,7 +18,8 @@ from collections import Counter
 from dataclasses import dataclass
 from typing import Iterable, Iterator, Sequence
 
-from . import gridfmt
+from . import deduce, gridfmt
+from .cnf import CNF
 from .core import Rating, SearchBudgetExceeded, SearchStats
 from .exact_cover import ExactCover
 
@@ -156,6 +157,46 @@ class Tiling:
         if self.use_all:
             return ExactCover(rows, primary={**cells, **bag})
         return ExactCover(rows, primary=cells, secondary=bag)
+
+    # ---- clauses and deduction --------------------------------------------
+    def placement_list(self) -> list[tuple[int, Shape]]:
+        """Every (piece index, cells) that fits: variable v is item v - 1."""
+        return self._placements
+
+    def _groups(self):
+        """(variables, fewest, most) for each cell, then for each piece."""
+        by_cell: dict = {c: [] for c in sorted(self.board)}
+        by_piece: list[list[int]] = [[] for _ in self.pieces]
+        for v, (i, cells) in enumerate(self._placements, 1):
+            by_piece[i].append(v)
+            for c in cells:
+                by_cell[c].append(v)
+        groups = [(vs, 1, 1) for vs in by_cell.values()]
+        groups += [(vs, p.count if self.use_all else 0, p.count)
+                   for vs, p in zip(by_piece, self.pieces)]
+        return groups
+
+    def cnf(self) -> tuple[list[list[int]], int]:
+        """The puzzle as clauses; variables 1..len(placement_list()) are the
+        placements, any further ones are counters. Returns (clauses, total)."""
+        formula = CNF(len(self._placements))
+        if not self._area_ok():
+            formula.clauses.append([])
+        for variables, low, high in self._groups():
+            formula.count(variables, low, high)
+        return formula.clauses, formula.n_vars
+
+    def placement_vars(self, solution) -> list[int]:
+        """The variables of the placements a solution uses."""
+        index = {(self.pieces[i].name, cells): v
+                 for v, (i, cells) in enumerate(self._placements, 1)}
+        return sorted(index[name, frozenset(cells)] for name, cells in solution)
+
+    def logic_model(self) -> deduce.Model:
+        groups = [(vs, range(low, high + 1)) for vs, low, high in self._groups()]
+        if not self._area_ok():
+            groups.append(([], (1,)))           # nothing can satisfy this
+        return deduce.Model(len(self._placements), groups)
 
     def _area_ok(self) -> bool:
         area = sum(len(p.cells) * p.count for p in self.pieces)

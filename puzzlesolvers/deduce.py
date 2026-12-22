@@ -177,6 +177,8 @@ class Result:
     depth       most branches stacked on one path
     effort      sum over productive rounds of candidates / deductions: how
                 many things had to be tried per thing learnt
+    undecided   variables still open when the first position stopped yielding
+                to look-ahead (0 if propagation and look-ahead settle it all)
     """
 
     solutions: list
@@ -186,6 +188,7 @@ class Result:
     branches: int = 0
     depth: int = 0
     effort: float = 0.0
+    undecided: int = 0
 
 
 def _branch_variable(pos: _Position) -> int:
@@ -199,8 +202,14 @@ def _branch_variable(pos: _Position) -> int:
     return next(v for v in range(1, pos.n + 1) if not pos.values[v])
 
 
-def solve(model: Model, limit: int = 2, max_trials: int | None = None) -> Result:
-    """Find up to ``limit`` solutions and the proof of what was found."""
+def solve(model: Model, limit: int = 2, max_trials: int | None = None,
+          branch: bool = True) -> Result:
+    """Find up to ``limit`` solutions and the proof of what was found.
+
+    With ``branch=False`` it never guesses: it stops where look-ahead stops
+    helping and reports how much is left in ``undecided``. That takes a
+    polynomial number of trials, and the figures are unchanged by renumbering.
+    """
     pos = _Position(model)
     result = Result(solutions=[], tree={})
     trials = 0
@@ -232,6 +241,11 @@ def solve(model: Model, limit: int = 2, max_trials: int | None = None) -> Result
                         proved.append(-lit)
                     pos.undo(mark)
             if not proved:
+                if depth == 0:
+                    result.undecided = len(undecided)
+                if not branch:
+                    tree["end"] = "stalled"
+                    return
                 break
             rounds.append(proved)
             result.rounds += 1
