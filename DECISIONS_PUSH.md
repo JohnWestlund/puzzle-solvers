@@ -93,3 +93,49 @@ Each entry: what, why, how to undo.
   unchanged.
 - **Why:** docs/RATING.md. It is not validated against people.
 - **Undo:** `pack.build` calls `difficulty.rate` and `difficulty.order` only.
+
+## Fixes after review
+
+- **What:** `Numberlink.check` and `Tiling.check` accept only whole-number
+  cells; `check-pack` also requires the pack to hold what its header says.
+- **Why:** a review forged a pack for a puzzle with no solution using
+  half-cells.
+- **What:** tiling scores now draw every piece one fixed way before counting,
+  so some tiling scores differ from the first version.
+- **Why:** redrawing a piece changed the score by up to 1.3.
+
+## Part 2: the web page
+
+- **What:** the page solves with `puzzlesolvers/cdcl.py`, a small SAT solver
+  written for this (about 250 lines, standard library), not with python-sat.
+  `python tools/build_web.py --engine python-sat` builds the other way.
+- **Why:** the WebAssembly python-sat wheel has Lingeling compiled in, whose
+  licence does not permit putting it on a website. See
+  BLOCKING_QUESTIONS_PUSH.md.
+- **Cost:** much slower on large or hopeless puzzles; difficulty numbers are
+  close to, but not the same as, the command line's with python-sat (the page
+  matches `--backend builtin`).
+- **Undo:** build with `--engine python-sat`, or make that the default in
+  `tools/build_web.py`.
+- **What:** `puzzlesolvers/webapi.py` is the one door between page and library:
+  JSON in, JSON out, with size limits (30 squares a side, 200 pieces).
+- **What:** Pyodide is pinned to 314.0.8 and downloaded by the build (SHA-256
+  checked) rather than committed. The build trims unused modules from Python's
+  library and ships the WebAssembly pre-compressed.
+- **Why:** smaller repository and download. The browser tests run the trimmed
+  copy.
+- **Undo:** `UNUSED` in `tools/build_web.py`.
+- **What:** the page has no "use any number of pieces" switch: every piece
+  given must be used, as on the command line.
+- **What:** difficulty is worked out automatically up to 144 open squares
+  (Numberlink) or 48 (tiling), and by a button above that.
+- **Why:** rating the 10x6 pentomino board takes about ten minutes with the
+  built-in solver, while solving it takes under a second.
+- **Undo:** `RATE_AT_ONCE` in `web/app.js`.
+- **What:** `playwright` 1.63.0 is a development dependency in
+  `tests/web/package.json`. Firefox and WebKit were run in Microsoft's
+  Playwright container image, because this machine only had Chromium.
+- **What:** licence texts in `web/licences/` were copied from CPython's source
+  release, Debian/Ubuntu packages and the python-sat source release.
+- **Step 6 (a new puzzle type) was left out**, as the task says to do rather
+  than run short on the page.

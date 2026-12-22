@@ -115,6 +115,7 @@ test("says when there is more than one solution", async ({ page }) => {
   await open(page);
   await page.selectOption("#example", { label: "More than one answer" });
   await page.click("#load-example");
+  await expect(page.locator("#example option:checked")).toHaveText("More than one answer");
   await solve(page);
   expect(await kind(page)).toBe("multiple");
   await expect(page.locator("#status")).toContainText("more than one solution");

@@ -1,5 +1,11 @@
 // Pictures for docs/WEB.md, taken at phone and desktop width.
-import { expect, open, paste, solve, test } from "./helpers.mjs";
+//
+// This uses the plain test, not the one in helpers.mjs that fails on console
+// errors: in WebKit every screenshot logs one, because Playwright adds a style
+// of its own that the page's content policy refuses. page.spec.mjs does the
+// strict check in every browser.
+import { expect, test } from "playwright/test";
+import { open, paste, solve } from "./helpers.mjs";
 
 const folder = "../../docs/screenshots";
 

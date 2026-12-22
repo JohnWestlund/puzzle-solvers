@@ -334,7 +334,7 @@ function drawPieces() {
     const letter = pieceLetter(index);
     index += piece.count;
     const li = document.createElement("li");
-    li.className = `piece c${i % 12}`;
+    li.className = "piece";
     const title = document.createElement("p");
     title.className = "piece-title";
     title.textContent = `Piece ${letter}`;
@@ -463,7 +463,11 @@ function refresh({ keepHash = false } = {}) {
   $("fill").checked = state.numberlink.fill;
   $("rotate").checked = state.tiling.rotate;
   $("reflect").checked = state.tiling.reflect;
-  $("example").replaceChildren(...EXAMPLES[state.type].map(([name], i) => new Option(name, i)));
+  const list = $("example");
+  if (list.dataset.type !== state.type) {
+    list.dataset.type = state.type;
+    list.replaceChildren(...EXAMPLES[state.type].map(([name], i) => new Option(name, i)));
+  }
   buildGrid();
   changed({ pieces: tiling, keepHash });
 }
