@@ -171,6 +171,11 @@ So, on this machine:
   seconds up to the page's largest. A board with no tiling can take far longer;
   that was not measured.
 
+**Star Battle.** Examples solve in under 0.1 s. "Make one for me" took, over
+ten tries each: 8x8 one star, median 0.1 s and worst 0.3 s; 12x12 one star, 1.3
+and 4.7 s; 10x10 two stars, 0.5 and 4.1 s. The page warns above 196 squares
+(14x14).
+
 The page accepts grids up to 30x30 and warns above 324 open squares (18x18) for
 Numberlink, or 576 (24x24) for tiling. It works the difficulty out by itself up
 to 144 open squares (Numberlink) or 48 (tiling), and on request above that.
@@ -184,20 +189,20 @@ host does.
 
 | | |
 |---|---|
-| files in `dist/web/` | 27, 6.10 MB |
-| downloaded by a first visit, offline copy included | **4.84 MB** |
+| files in `dist/web/` | 27, 6.14 MB |
+| downloaded by a first visit, offline copy included | **4.85 MB** |
 | of which Pyodide's WebAssembly | 3.53 MB |
 | of which Python's library | 0.89 MB |
 | downloaded by a return visit | nothing but a check for a new version |
 
 | connection (throttled by the server) | ready to solve, first visit | return visit |
 |---|---|---|
-| none (local) | 2.4 s | 2.3 s |
-| 20 Mbit/s, 40 ms | 4.5 s | 1.8 s |
-| 5 Mbit/s, 100 ms | 10.2 s | 1.8 s |
+| none (local) | 2.4 s | 2.9 s |
+| 20 Mbit/s, 40 ms | 4.5 s | 2.4 s |
+| 5 Mbit/s, 100 ms | 10.2 s | 2.4 s |
 
 The page itself appears at once and can be drawn on while the solver loads.
-Most of the 2 s is Python starting up, so a slower processor will take longer.
+Most of the 2 to 3 s is Python starting up, so a slower processor will take longer.
 
 What was done to make it small: the unused parts of Python's library are left
 out and the rest is gzipped as a whole (2.5 MB as Pyodide ships it, 0.89 MB
@@ -208,14 +213,15 @@ smaller, but would be a second solver to maintain.
 ## Ready for visitors
 
 Test names are in `tests/web/page.spec.mjs` unless another file is named. The
-last full run: 184 Python tests passed; 201 browser tests passed and 4 were
+last full runs: 238 Python tests passed; 340 browser tests passed and 4 were
 skipped (the screenshot and comparison tests run in some profiles only), across
 Chromium, Firefox, WebKit, an iPhone 13 profile and a Pixel 7 profile.
 
 **Drawing and sharing**
 
-- [x] Pick Numberlink or tiling, set the size, draw by click or touch: letters
-  and walls; board, holes, pieces and counts. *"draw a Numberlink puzzle and
+- [x] Pick Numberlink, tiling or Star Battle, set the size, draw by click or
+  touch: letters and walls; board, holes, pieces and counts; regions and stars
+  (`stars.spec.mjs`). *"draw a Numberlink puzzle and
   solve it", "walls can be painted by dragging", "draw a tiling and solve it".*
 - [x] Paste and copy the library's grid text, under **Advanced**. *"says what is wrong with an
   invalid puzzle or a bad paste", "a link carries the puzzle";
@@ -273,7 +279,7 @@ to or watched them**: whether they feel right is for a person to judge.
 
 - [x] Playwright: draw, solve, cancel, no solution, more than one, a bad paste,
   a phone-width screen.
-- [x] Browser and command line agree on 121 puzzles: the verdict, the solution
+- [x] Browser and command line agree on 158 puzzles: the verdict, the solution
   and the score the command line prints with `--backend builtin --difficulty`.
   *`agreement.spec.mjs`, `cli_answers.py`.*
 - [x] Screenshots at phone and desktop width: [`screenshots/`](screenshots).
