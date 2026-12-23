@@ -181,3 +181,14 @@ Each entry: what, why, how to undo.
   end, and `agreement.spec.mjs` runs with reduced motion, which skips it.
 - **Why:** the old tests read the finished grid. No assertion was removed or
   weakened.
+- **What:** "Show all" floats at the foot of the screen during a replay.
+- **Why:** beside Solve it was far off screen on a phone with many pieces, and
+  its appearing moved what was under it.
+- **Undo:** the `#show-all` rule in `web/style.css`.
+- **What:** room is kept beside Solve for "Ready to try", and after the count
+  line for the check mark.
+- **Why:** so that nothing moves when they appear.
+- **What:** taking something away (a letter, a piece, clearing the grid) lights
+  Solve if what is left is ready, but plays no notes.
+- **What:** once the solver has loaded, the light stays on while a new one
+  starts after a cancel.

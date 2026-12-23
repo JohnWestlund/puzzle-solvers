@@ -17,8 +17,9 @@ More pictures are in [`screenshots/`](screenshots).
 python tools/build_web.py
 ```
 
-This writes a clean copy to `dist/web/`. It needs Python 3.10 or later and
-nothing else. The first run downloads Pyodide from the npm registry, checks its
+This writes a clean copy to `dist/web/`. It needs Python and nothing else:
+3.9 (what macOS developer tools ship) and 3.13 give the same bytes. The library
+and its tests need 3.10. The first run downloads Pyodide from the npm registry, checks its
 SHA-256 and keeps it in `.cache/web/`; later runs need no network. The same
 sources give the same bytes.
 
@@ -77,6 +78,27 @@ whole suite in Microsoft's image, which has all three:
 docker run --rm --network none --ipc=host -v "$PWD/../..":/work -w /work/tests/web \
   mcr.microsoft.com/playwright:v1.63.0-noble npx playwright test
 ```
+
+## Sound and movement
+
+| when | what happens |
+|---|---|
+| an answer arrives | it is drawn one path, or one whole piece, at a time, each ending in a snap and a click; at most 4 seconds, and **Show all** skips to the end |
+| there is proven to be no answer | the grid shakes once, without sound |
+| a letter, wall, hole or size changes | a light tick; completing a pair snaps and clicks |
+| a ready-made piece is added, or a drawn one is finished | it snaps in with a click |
+| the puzzle is ready to try | **Solve** fills with colour and glows, "Ready to try" appears, and two notes rise |
+
+"Ready to try" means the letters are all in pairs, or the pieces have as many
+squares as the board has open. It does not mean there is an answer.
+
+The **Sound** box turns all sound off until the page is closed; nothing is
+stored. With "reduce motion" set on the device, the answer appears at once,
+nothing moves, and a puzzle with no answer outlines the grid for a second.
+
+The sounds are made by the browser, so there are no audio files. The code is
+`web/juice.js`. A new puzzle type gives `web/app.js` two things:
+`answerSteps` (which squares each step fills and which snap) and `puzzleReady`.
 
 ## The solver it uses
 
@@ -199,6 +221,35 @@ Chromium, Firefox, WebKit, an iPhone 13 profile and a Pixel 7 profile.
   "says what is wrong with...", "warns about a puzzle likely to be too large".*
 - [x] The limit is measured: see above.
 
+**Sound and movement** (test names in `juice.spec.mjs`)
+
+- [x] Connecting snaps and clicks. *"a Numberlink answer arrives one path at a
+  time, with a click for each", "placing letters ticks, and completing a pair
+  clicks".*
+- [x] Answers arrive one connection at a time, within 4 seconds. *The same,
+  "a tiling answer places one whole piece at a time, in letter order", "a big
+  puzzle replays within 4 seconds, with clicks spaced out", "clicks that would
+  crowd each other are skipped", "Show all ends on the same grid, and then it is
+  quiet", "editing or solving again stops a replay at once", "the grid and Show
+  all are brought within reach".*
+- [x] A puzzle with no answer shakes, and nothing else does. *"the grid shakes
+  once, silently, only when there is no solution".*
+- [x] Setting up: letters, walls, holes, sizes and pieces. *"placing letters
+  ticks...", "a change of size ticks once and the new squares grow", "pieces
+  snap in: a ready shape at once, a drawn one when finished", "a drag ticks at
+  spaced moments, and the light waits for it to end".*
+- [x] Ready to try: light, words and notes. *"tiling is ready when the pieces
+  match the open squares", "Numberlink is ready when every letter has its
+  partner", "a loaded puzzle lights Solve without a sound", "taking things away
+  is quiet, even when what is left is ready", "the light stays on while a
+  cancelled solver starts again", "nothing moves about when a puzzle becomes
+  ready or is replayed".*
+- [x] Sound off, and reduced motion. *"with Sound off nothing plays, and the
+  choice is not kept", "with reduced motion nothing moves".*
+
+The tests count the sounds and animations the page starts. **Nobody has listened
+to or watched them**: whether they feel right is for a person to judge.
+
 **Tests**
 
 - [x] Playwright: draw, solve, cancel, no solution, more than one, a bad paste,
@@ -253,6 +304,9 @@ current versions were tested.
   "Safari's engine" means Playwright's WebKit.
 - No real screen reader (NVDA, JAWS, VoiceOver, TalkBack). The tests check
   names, roles and keyboard use, which is not the same as hearing it.
+- The sounds on real speakers. A phone's silent switch or a browser's mute
+  setting may silence them.
+- The effects on a real phone or a Mac.
 - No real web host, slow processor or metered connection. Load times come from
   this machine with a throttled local server.
 - No automated accessibility scanner: that would have been a new dependency.

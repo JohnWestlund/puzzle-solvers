@@ -181,7 +181,8 @@ function picture() {
           sides.push(nx > x ? "e" : nx < x ? "w" : ny > y ? "s" : "n");
         }
       }
-      at.set(`${x},${y}`, { step: k, index: i, of: step.cells.length, label: step.label, sides });
+      at.set(`${x},${y}`,
+        { step: k, index: i, of: step.cells.length, grows: step.grows, label: step.label, sides });
     });
   });
   return at;
@@ -192,7 +193,7 @@ function reached(mark) {
   if (!state.replay) return true;
   const { done, part } = state.replay.progress;
   return mark.step < done
-    || (mark.step === done && state.type === "numberlink" && mark.index < part * mark.of);
+    || (mark.step === done && mark.grows && mark.index < part * mark.of);
 }
 
 /** Draw one square. It is named after the whole answer, seen or not yet. */
@@ -268,7 +269,8 @@ function repaint(cells) {
 function bringGridIntoView() {
   const box = gridEl.parentElement;
   const { top, bottom } = box.getBoundingClientRect();
-  if (top < 0 || bottom > window.innerHeight) box.scrollIntoView({ block: "nearest" });
+  const room = window.innerHeight - parseFloat(getComputedStyle(box).scrollMarginBottom);
+  if (top < 0 || bottom > room) box.scrollIntoView({ block: "nearest" });
 }
 
 /** Put the answer on the grid, one connection at a time. */
@@ -292,7 +294,8 @@ function present() {
       }
       juice.click({ limit: true });
     },
-    end: showAll,
+    // no redraw here: it would wipe the last snap before it is seen
+    end: () => { stopReplay(); $("solution-text").hidden = false; },
   });
   drawGrid();
   $("show-all").hidden = false;
@@ -305,8 +308,9 @@ function stopReplay() {
   const lost = document.activeElement === $("show-all");
   $("show-all").hidden = true;
   if (!lost) return;
-  if ($("solve").disabled) cellEls[state.focus[1]][state.focus[0]].focus({ preventScroll: true });
-  else $("solve").focus({ preventScroll: true });
+  const next = [$("solve"), $("cancel")].find((button) => !button.disabled)
+    ?? cellEls[state.focus[1]][state.focus[0]];
+  next.focus({ preventScroll: true });
 }
 
 /** Finish the replay at once. */
@@ -349,7 +353,7 @@ function checkReady({ quiet = false } = {}) {
 }
 
 function showReady() {
-  const lit = cue.was && ready && !cue.spent;
+  const lit = cue.was && everReady && !cue.spent;
   if (lit && !cue.lit) juice.glow($("solve"));
   cue.lit = lit;
   $("solve").classList.toggle("lit", lit);
@@ -359,7 +363,7 @@ function showReady() {
   if (!lit) {
     clearTimeout(cue.timer);
     cue.timer = null;
-  } else if (cue.wanted && !cue.timer) {
+  } else if (cue.wanted && !cue.timer && !drag?.moved) {
     // Letters are placed one by one, so wait for a pause; a piece after its click.
     cue.timer = setTimeout(() => {
       cue.timer = null;
@@ -380,7 +384,7 @@ function setCell(x, y, value) {
   const old = current().cells[y][x];
   if (old === value) return;
   current().cells[y][x] = value;
-  changed();
+  changed({ quiet: typeof old === "string" && typeof value !== "string" });
   announce(describe(x, y));
   setupEffect(x, y, old, value);
 }
@@ -485,16 +489,17 @@ gridEl.addEventListener("pointermove", (event) => {
   setCell(at[0], at[1], drag.value);
 });
 /** The light waits for a drag to end. */
-function endDrag() {
-  const painted = drag?.moved;
+function endDrag(ended) {
+  if (!ended || drag !== ended) return;         // a newer drag has begun
   drag = null;
-  if (painted) checkReady();
+  if (ended.moved) checkReady({ quiet: ended.removed });
 }
 window.addEventListener("pointerup", () => {
-  if (drag && !drag.moved) drag = null;
-  else setTimeout(endDrag, 0);                  // after the click that may follow
+  if (!drag) return;
+  if (!drag.moved) drag = null;
+  else setTimeout(endDrag, 0, drag);            // after the click that may follow
 });
-window.addEventListener("pointercancel", endDrag);
+window.addEventListener("pointercancel", () => endDrag(drag));
 gridEl.addEventListener("click", (event) => {
   const at = cellAt(event.target);
   if (!at || drag?.moved) return;
@@ -552,9 +557,10 @@ function drawPieces() {
     count.dataset.key = `${i}:count`;
     count.addEventListener("change", () => {
       const others = state.tiling.pieces.reduce((sum, p) => sum + p.count, 0) - piece.count;
+      const before = piece.count;
       piece.count = Math.max(1, Math.min(MAX_PIECES - others, Math.floor(Number(count.value)) || 1));
       count.value = piece.count;
-      changed();
+      changed({ quiet: piece.count < before });
       namePieces();
     });
     label.append(count);
@@ -564,7 +570,7 @@ function drawPieces() {
     remove.textContent = "Remove";
     remove.addEventListener("click", () => {
       state.tiling.pieces.splice(i, 1);
-      changed({ pieces: true });
+      changed({ pieces: true, quiet: true });
       $("add-piece").focus();
     });
     controls.append(label, remove);
@@ -652,6 +658,11 @@ function changed({ pieces = false, keepHash = false, quiet = false } = {}) {
   $("area").textContent = state.type === "tiling" ? areaText() : "";
   warnAboutSize();
   if (!drag?.moved) checkReady({ quiet });
+  else {                                      // wait for the drag to end
+    clearTimeout(cue.timer);
+    cue.timer = null;
+    drag.removed ||= quiet;
+  }
 }
 
 const openSquares = () => (state.type === "tiling"
@@ -765,6 +776,7 @@ function loadLink() {
 
 let worker = null;
 let ready = false;
+let everReady = false;      // loaded at least once
 let busy = false;           // a solve or a rating is under way
 let serial = 0;             // replies to older requests are ignored
 let waiting = null;         // { id, resolve }
@@ -790,6 +802,7 @@ function startWorker() {
   worker.onmessage = ({ data }) => {
     if (data.type === "ready") {
       ready = true;
+      everReady = true;
       $("engine").textContent = engineText();
       buttons();
       keepForOffline();
@@ -988,7 +1001,7 @@ $("height").addEventListener("change", resize);
 $("clear").addEventListener("click", () => {
   const [width, height] = size();
   current().cells = blank(width, height, OPEN);
-  changed();
+  changed({ quiet: true });
   announce("Grid cleared.");
 });
 $("fill").addEventListener("change", () => { state.numberlink.fill = $("fill").checked; changed(); });
@@ -1013,7 +1026,7 @@ $("add-piece").addEventListener("click", () => {
 });
 $("clear-pieces").addEventListener("click", () => {
   state.tiling.pieces = [];
-  changed({ pieces: true });
+  changed({ pieces: true, quiet: true });
   announce("All pieces removed.");
 });
 

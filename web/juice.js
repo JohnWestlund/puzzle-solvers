@@ -74,6 +74,8 @@ export function glow(el) {
     300, "glow");
 }
 
+let outlined = null;
+
 /** "That can't be done": 4 px to each side, three times. An outline instead for
  *  people who asked for less movement. */
 export function shake(box) {
@@ -83,7 +85,8 @@ export function shake(box) {
     return;
   }
   box.classList.add("refused");
-  setTimeout(() => box.classList.remove("refused"), 1000);
+  clearTimeout(outlined);
+  outlined = setTimeout(() => box.classList.remove("refused"), 1000);
 }
 
 // ------------------------------------------------------------------ replay
