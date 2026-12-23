@@ -8,7 +8,7 @@ is unchanged.
 | branch | from | holds |
 |---|---|---|
 | `push/sat-backend` | `claude/generalize-solvers` | steps 1-5, ending at `24b4d71` |
-| `push/web-frontend` | `push/sat-backend` | part 2 (steps 7-12) and this file |
+| `push/web-frontend` | `push/sat-backend` | part 2 (steps 7-12), sound and movement, and this file |
 
 ## Done
 
@@ -21,15 +21,34 @@ is unchanged.
 | 5 | The old score does **not** order large puzzles well; a score averaged over 8 orientations is what packs use | [docs/RATING.md](docs/RATING.md); `tools/rating_study.py`; `dbab5a0`, `24b4d71` |
 | 7-12 | The web page | [docs/WEB.md](docs/WEB.md), each item ticked with its evidence; screenshots in [docs/screenshots/](docs/screenshots) |
 
-Tests on the final code: **184 Python tests and 101 browser tests passed**,
+**Sound and movement** (added afterwards, `c199b45`, `52f69cd` and `f1a1804`): paths and
+pieces snap and click, answers arrive one connection at a time, a puzzle with no
+answer shakes, setting up ticks, and Solve lights up when the puzzle is ready.
+What each does, and its test, is in [docs/WEB.md](docs/WEB.md#sound-and-movement).
+A review of the first commit found ten defects; the second fixes them, with
+tests. Those fixes were not reviewed a second time.
+
+To run it on a Mac, from a clone of this repository:
+
+```
+git fetch origin push/web-frontend
+git switch push/web-frontend
+git pull --ff-only
+python3 tools/build_web.py
+python3 -m http.server -d dist/web --bind 127.0.0.1 8000
+```
+
+then open <http://localhost:8000/>. Ctrl-C stops the server.
+
+Tests on the final code: **184 Python tests and 201 browser tests passed**,
 4 browser tests skipped by design, in Chromium, Firefox, WebKit and two phone
 profiles. The baseline and each step's counts are in the commit history.
 
-Headline numbers for the page: 4.83 MB first download, ready in 2.4 s locally
+Headline numbers for the page: 4.84 MB first download, ready in 2.4 s locally
 and 10.2 s at 5 Mbit/s; Numberlink puzzles with an answer solve in seconds up
 to 18x18.
 
-Each piece was checked by a fresh reviewer. The last review of the page proved
+Each piece was checked by a fresh reviewer. The last review of the page before the effects proved
 13 defects, among them that an update could leave visitors on the old files and
 that a pasted link could crash the drawing. They were fixed, with regression
 tests for the serious ones; the fixes were not reviewed a second time.
@@ -38,8 +57,9 @@ tests for the serious ones; the fixes were not reviewed a second time.
 
 - **Step 6** (a new puzzle type): left out, as the task says to do rather than
   run short on the page.
-- **Not checked:** a real phone, real Safari, a real screen reader, a real web
-  host. The python-sat build of the page was only tried briefly in Chromium.
+- **Not checked:** a real phone, a Mac, real Safari, a real screen reader, a
+  real web host. Nobody has heard the sounds or watched the movement: the tests
+  count what the page starts. The python-sat build of the page was only tried briefly in Chromium.
   Difficulty scores have never been compared with how long people take.
 - **Known, not fixed:**
   - `tiling --generate` prints a piece that starts with a wall without its
@@ -60,12 +80,15 @@ The page stays with the built-in solver (2026-12-23); see
 
 ## Open questions, with recommended answers
 
-1. **Which puzzle type next?** Recommended: Star Battle. The input is tiny, the
+1. **Do the sounds and timings feel right?** Recommended: try them on the Mac
+   and a phone before changing anything. Pitch, loudness and length are in
+   `web/juice.js`.
+2. **Which puzzle type next?** Recommended: Star Battle. The input is tiny, the
    counting over rows, columns and regions gives a player's code real
    deductions to find, and it should fit the exact cover engine's column
    capacities. I have not designed it; whether the no-touching rule fits the
    engine is the first thing to check.
-2. **Is the difficulty score good enough for levels?** Recommended: use it to
+3. **Is the difficulty score good enough for levels?** Recommended: use it to
    order packs now, and record how long testers take on one pack before
    relying on it.
 

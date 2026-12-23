@@ -8,6 +8,7 @@ import { expect, test } from "playwright/test";
 import { open, paste, solve } from "./helpers.mjs";
 
 const folder = "../../docs/screenshots";
+const still = { animations: "disabled" };        // never mid-shake or mid-glow
 
 test("screenshots", async ({ page }, info) => {
   const which = { chromium: "desktop", "phone-webkit": "phone" }[info.project.name];
@@ -17,13 +18,13 @@ test("screenshots", async ({ page }, info) => {
   await page.click("#load-example");
   await solve(page);
   await expect(page.locator("#engine")).toContainText("works offline");
-  await page.screenshot({ path: `${folder}/${which}-numberlink.png`, fullPage: true });
+  await page.screenshot({ ...still, path: `${folder}/${which}-numberlink.png`, fullPage: true });
   await page.check('input[name="type"][value="tiling"]');
   await page.selectOption("#example", { label: "Tetrominoes around holes" });
   await page.click("#load-example");
   await solve(page);
-  await page.screenshot({ path: `${folder}/${which}-tiling.png`, fullPage: true });
+  await page.screenshot({ ...still, path: `${folder}/${which}-tiling.png`, fullPage: true });
   await paste(page, "A,3,B.5.A,3,B");
   await solve(page);
-  await page.screenshot({ path: `${folder}/${which}-no-solution.png` });
+  await page.screenshot({ ...still, path: `${folder}/${which}-no-solution.png` });
 });

@@ -165,17 +165,17 @@ host does.
 
 | | |
 |---|---|
-| files in `dist/web/` | 26, 6.09 MB |
-| downloaded by a first visit, offline copy included | **4.83 MB** |
+| files in `dist/web/` | 27, 6.10 MB |
+| downloaded by a first visit, offline copy included | **4.84 MB** |
 | of which Pyodide's WebAssembly | 3.53 MB |
 | of which Python's library | 0.89 MB |
 | downloaded by a return visit | nothing but a check for a new version |
 
 | connection (throttled by the server) | ready to solve, first visit | return visit |
 |---|---|---|
-| none (local) | 2.4 s | 1.9 s |
-| 20 Mbit/s, 40 ms | 4.0 s | 1.8 s |
-| 5 Mbit/s, 100 ms | 10.2 s | 1.9 s |
+| none (local) | 2.4 s | 2.3 s |
+| 20 Mbit/s, 40 ms | 4.5 s | 1.8 s |
+| 5 Mbit/s, 100 ms | 10.2 s | 1.8 s |
 
 The page itself appears at once and can be drawn on while the solver loads.
 Most of the 2 s is Python starting up, so a slower processor will take longer.
@@ -189,7 +189,7 @@ smaller, but would be a second solver to maintain.
 ## Ready for visitors
 
 Test names are in `tests/web/page.spec.mjs` unless another file is named. The
-last full run: 184 Python tests passed; 101 browser tests passed and 4 were
+last full run: 184 Python tests passed; 201 browser tests passed and 4 were
 skipped (the screenshot and comparison tests run in some profiles only), across
 Chromium, Firefox, WebKit, an iPhone 13 profile and a Pixel 7 profile.
 
