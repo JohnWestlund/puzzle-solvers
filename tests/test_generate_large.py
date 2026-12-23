@@ -70,11 +70,13 @@ def test_generator_does_not_depend_on_hash_seed():
     assert len(out) == 1
 
 
-def test_without_python_sat_large_unique_puzzles_say_why(monkeypatch):
+def test_without_python_sat_large_unique_puzzles_are_still_made(monkeypatch):
+    with_sat = (generate(random.Random(0), 12, 12, 12).to_text()
+                if numberlink_sat.available() else None)
     monkeypatch.setattr(numberlink_sat, "_Solver", None)
-    with pytest.raises(ImportError, match="python-sat"):
-        generate(random.Random(0), 12, 12, 12)
-    assert generate(random.Random(0), 12, 12, 12, unique=False).width == 12
+    puzzle = generate(random.Random(0), 12, 12, 12)
+    assert with_sat in (None, puzzle.to_text())          # the same seed, the same puzzle
+    assert puzzle.count(2, backend="builtin") == 1
 
 
 def test_deduction_matches_brute_force():

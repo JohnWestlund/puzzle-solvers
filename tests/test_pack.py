@@ -351,3 +351,32 @@ def test_a_pack_claiming_endless_levels_is_reported_not_crashed():
     made = pack.build("tiling", [(6, 4)], 1, 1)
     made["count"] = 10**12
     assert any("MemoryError" in m for m in pack.verify(made))
+
+
+@pytest.mark.parametrize("kind,size", [("numberlink", (6, 6)), ("tiling", (6, 4)),
+                                       ("starbattle", (6, 6))])
+def test_a_pack_built_without_python_sat_checks_out(kind, size, monkeypatch):
+    monkeypatch.setattr(numberlink_sat, "_Solver", None)
+    made = pack.build(kind, [size], 3, 5)
+    assert made["engine"] == "builtin"
+    assert pack.verify(json.loads(pack.dumps(made))) == []
+    assert pack.dumps(pack.build(kind, [size], 3, 5)) == pack.dumps(made)
+    assert any(len(level["proof"]["steps"]) > 1 for level in made["levels"])
+
+
+def test_the_pack_command_without_python_sat_is_the_same_under_any_hash_seed(tmp_path):
+    out = []
+    for hash_seed in ("1", "2"):
+        path = tmp_path / f"{hash_seed}.json"
+        code = ("import sys; sys.modules['pysat'] = None\n"
+                "from puzzlesolvers.cli import main\n"
+                f"sys.exit(main(['pack', 'numberlink', '--sizes', '10x10', '--count', '2', "
+                f"'--seed', '3', '-o', {str(path)!r}]))\n")
+        done = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True,
+                              text=True, env={**os.environ, "PYTHONHASHSEED": hash_seed})
+        assert done.returncode == 0, done.stderr
+        assert "built-in solver" in done.stderr
+        out.append(path.read_bytes())
+    assert out[0] == out[1]
+    assert pack.verify(json.loads(out[0])) == []
+

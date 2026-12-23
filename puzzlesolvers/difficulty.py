@@ -123,7 +123,8 @@ def rate(puzzle, engine: str | None = None, lookahead: bool = True) -> dict:
 
 
 def words(score: float) -> str:
-    """Bands for rate()'s score; see docs/RATING.md."""
+    """A rough word for a score. The bands are round numbers, not calibrated
+    against people, and not comparable between puzzle types."""
     for limit, word in ((1, "very easy"), (4, "easy"), (7, "medium"), (10, "hard")):
         if score < limit:
             return word

@@ -223,7 +223,7 @@ def starbattle_main(argv: list[str] | None = None, prog: str | None = None) -> i
 def pack_main(argv: list[str] | None = None, prog: str | None = None) -> int:
     ap = argparse.ArgumentParser(
         prog=prog, description="Write a level pack: unique puzzles, easiest first, each with "
-                               "its solution and a proof. Needs python-sat.")
+                               "its solution and a proof. Much faster with python-sat.")
     ap.add_argument("type", choices=pack.TYPES)
     ap.add_argument("--sizes", type=_size, nargs="+", required=True, metavar="WxH")
     ap.add_argument("--count", type=int, default=10, help="puzzles of each size")
@@ -236,7 +236,8 @@ def pack_main(argv: list[str] | None = None, prog: str | None = None) -> int:
     ap.add_argument("--stars", type=int, help="starbattle: stars a row (default: 1)")
     args = ap.parse_args(argv)
     if not numberlink_sat.available():
-        ap.error("level packs need python-sat: pip install python-sat")
+        print("python-sat is not installed: using the built-in solver, which is slower and "
+              "rates puzzles differently", file=sys.stderr)
     folder = os.path.dirname(os.path.abspath(args.output))
     if not os.path.isdir(folder) or os.path.isdir(args.output):
         ap.error(f"cannot write {args.output}")          # before the slow part

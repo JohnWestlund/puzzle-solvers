@@ -20,6 +20,7 @@ A solution is a list of ``(x, y)`` cells.
 from __future__ import annotations
 
 import random
+from collections import Counter
 import string
 from typing import Iterator, Sequence
 
@@ -296,6 +297,28 @@ def _join(rng: random.Random, size: int, owner: dict[Cell, int], areas: int,
     return {cell: region[i] for cell, i in owner.items()}
 
 
+def _widen(rng: random.Random, size: int, owner: dict[Cell, int], answer: set) -> bool:
+    """Give each one-square region a second square: a region of one is a star
+    handed to the solver. False if some region has nowhere to grow."""
+    count = Counter(owner.values())
+    for cell, region in list(owner.items()):
+        if count[region] > 1:
+            continue
+        choices = []
+        for near in _neighbours(cell, size):
+            donor = owner[near]
+            rest = {c for c, r in owner.items() if r == donor and c != near}
+            if near not in answer and len(rest) > 1 and _connected(rest):
+                choices.append(near)
+        if not choices:
+            return False
+        near = rng.choice(choices)
+        count[owner[near]] -= 1
+        count[region] += 1
+        owner[near] = region
+    return True
+
+
 def _puzzle(size: int, owner: dict[Cell, int], stars: int) -> StarBattle:
     """Regions named A, B, C ... in the order they are first met."""
     names: dict[int, str] = {}
@@ -310,7 +333,8 @@ def generate(rng: random.Random, size: int, stars: int = 1, max_tries: int = 200
 
     Stars are placed first and regions grown around them. While a second
     solution exists, one of its squares is moved into a neighbouring region,
-    which rules that solution out and leaves the intended one alone.
+    which rules that solution out and leaves the intended one alone. With one
+    star, no region is a single square (above 1x1): that would give a star away.
     """
     if stars < 1 or size < 1:
         raise ValueError("size and stars must be 1 or more")
@@ -321,7 +345,7 @@ def generate(rng: random.Random, size: int, stars: int = 1, max_tries: int = 200
     # Large grids with regions of like size nearly all have many solutions, so
     # there the sizes are made to differ. It makes the puzzles a little easier.
     if stars == 1:
-        uneven = 2 if size > 12 else 0
+        uneven = 4 if size > 12 else 2 if size == 12 else 0
     else:
         uneven = 4 if size > 10 else 0
     for _ in range(max_tries):
@@ -338,6 +362,9 @@ def generate(rng: random.Random, size: int, stars: int = 1, max_tries: int = 200
         if owner is None:
             continue
         intended = set(answer)
+        smallest = 2 if stars == 1 and size > 1 else 1
+        if smallest > 1 and not _widen(rng, size, owner, intended):
+            continue
         for _ in range(moves):
             puzzle = _puzzle(size, owner, stars)
             try:
@@ -354,7 +381,7 @@ def generate(rng: random.Random, size: int, stars: int = 1, max_tries: int = 200
                 here = owner[cell]
                 rest = {c for c, r in owner.items() if r == here and c != cell}
                 there = sorted({owner[n] for n in _neighbours(cell, size)} - {here})
-                if there and _connected(rest):
+                if there and len(rest) >= smallest and _connected(rest):
                     choices += [(cell, r) for r in there]
             if not choices:
                 break

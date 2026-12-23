@@ -210,7 +210,7 @@ Each entry: what, why, how to undo.
 - **What:** built on `push/web-frontend`, the branch with all earlier work,
   and not on `push/sat-backend`.
 - **Undo:** remove the module, its command and its branches in `pack.py`,
-  `difficulty.py` and `certify.py`. The web page does not offer it.
+  `difficulty.py` and `certify.py`. The web page offers it (next entries).
 
 ## Web page: clearer set-up (2026-12-23)
 
@@ -230,3 +230,35 @@ judgement calls.
 - **GitHub link:** to the repository itself, not a branch, so it stays right
   after merging. Until then the default branch does not have the command.
 - **Undo:** revert the commit; the solver and the link format are unchanged.
+
+## Star Battle on the web page (2026-12-23)
+
+- **What:** added as a third type, with painting and "Make one for me" (up to
+  12x12 with one star, 10x10 with two: larger takes minutes in a browser).
+- **Why:** the other work was done and tested; a type that only the command line
+  offers is the one a player would miss.
+- **Undo:** revert 0ce6ce6 and the fixes after it that touch `web/`.
+
+## Changes after an adversarial review of these decisions (2026-12-23)
+
+- **Big puzzles without python-sat.** The limit of 100 squares, and packs
+  needing python-sat, came from measurements made before `cdcl.py` existed.
+  Both now use it when python-sat is absent: the same puzzles from the same
+  seeds, but slower (14x14: median 20 s, worst 92 s), and packs with their own
+  ratings and longer proofs. **Undo:** restore the refusals in
+  `numberlink.generate` and `cli.pack_main`.
+- **No one-square regions in one-star Star Battle.** Most puzzles had one, and
+  each is a star given away. Large boards now grow more unevenly to stay quick,
+  so they have more two-square regions. This changes what a seed gives.
+  **Undo:** `smallest` and `uneven` in `starbattle.generate`.
+- **python-sat at least 1.9.dev16:** older releases write proofs with steps
+  missing, and every pack build failed.
+- **Difficulty words left as they are**, for the owner to decide. They are round
+  numbers: not calibrated against people, not comparable between types (tiling
+  boards of 6x6 to 10x10 never scored below "medium"). Recommended: keep the
+  words for Numberlink and Star Battle and show only the score for tiling, or
+  set the bands once real players have rated some puzzles.
+- **The uniqueness proof** is checked against the same model that the solver
+  solved: it shortens what must be trusted (the solver is not) but is no second
+  opinion on the model. The second opinion is the plain search, which the tests
+  compare with on small grids.

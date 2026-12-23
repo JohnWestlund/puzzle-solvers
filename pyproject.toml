@@ -11,7 +11,8 @@ requires-python = ">=3.10"
 dependencies = []
 
 [project.optional-dependencies]
-sat = ["python-sat>=1.8.dev1"]
+# older releases write proofs with steps missing, so no level pack can be built
+sat = ["python-sat>=1.9.dev16"]
 test = ["pytest"]
 
 [tool.setuptools]

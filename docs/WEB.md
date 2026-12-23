@@ -1,7 +1,7 @@
 # The web page
 
-A static page where a person draws a Numberlink or tiling puzzle and has it
-solved in the browser. It runs this same Python library with
+A static page where a person draws a Numberlink, tiling or Star Battle puzzle
+and has it solved in the browser. It runs this same Python library with
 [Pyodide](https://pyodide.org) 314.0.8 in a web worker. There is no server
 code.
 
@@ -19,6 +19,10 @@ and tapping it again adds another. **Draw your own** opens a grid to tap or drag
 on, and **Done** closes it. Each piece then shows its picture, a count with − and
 +, **Edit shape** and **Remove**, and a line says how many squares are still to
 be filled.
+
+For Star Battle, pick a region and tap or drag squares into it (letter keys do
+the same), or press **Make one for me**: the page makes a puzzle with one answer,
+up to 12x12 with one star and 10x10 with two.
 
 **Copy link** shares the puzzle. The puzzle as command line text, to copy or to
 paste, is under **Advanced**, with the full command and a link to the
@@ -276,8 +280,11 @@ to or watched them**: whether they feel right is for a person to judge.
 
 **Ready for visitors**
 
-- [x] Every file comes from the page's own folder by relative links; a
-  content security policy forbids anything else. The one link to another site is
+- [x] Every file comes from the page's own folder by relative links. A content
+  security policy stops the page itself from loading anything else. A policy in
+  the page does not cover the solver's worker: nothing in it asks for anything
+  else, but to have the browser enforce that, send the same policy as a
+  `Content-Security-Policy` header from the host. The one link to another site is
   to the repository on GitHub, under **Advanced**: nothing is requested unless a
   visitor follows it. *"nothing leaves the page's own folder, and nothing is
   kept about the visitor".*
@@ -310,9 +317,9 @@ to or watched them**: whether they feel right is for a person to judge.
 - [x] One command: `python tools/build_web.py`.
 - [x] Nothing published, GitHub Pages not turned on.
 
-Browsers need module workers and `DecompressionStream`: by their makers'
-documentation that is Chrome 80, Firefox 114 and Safari 16.4 or later. Only the
-current versions were tested.
+Browsers need module workers, `DecompressionStream` and WebAssembly exception
+handling: worked out from those features, Chrome 95, Firefox 114 and Safari
+16.4 or later. Only the current versions were tested.
 
 ## Not checked
 

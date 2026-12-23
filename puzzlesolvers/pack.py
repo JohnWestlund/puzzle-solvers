@@ -15,10 +15,13 @@ listed) or ``[[x, y], ...]``, the stars. ``rating`` is described in
 :mod:`puzzlesolvers.difficulty` and ``proof`` in :mod:`puzzlesolvers.certify`.
 
 The same arguments give the same bytes (with the same python-sat version).
+Without python-sat the pack is built with the built-in solver: the same kind of
+pack, slower, with its own ratings (so possibly its own order) and longer
+proofs. Its header then says ``"engine": "builtin"``.
 Level number i of a size is drawn from its own seed, so raising ``count`` adds
 puzzles without changing the ones already there.
 
-Building needs python-sat; :func:`verify` does not.
+Neither building nor :func:`verify` needs anything beyond the standard library.
 """
 
 from __future__ import annotations
@@ -27,7 +30,7 @@ import json
 import random
 from typing import Callable, Sequence
 
-from . import certify, difficulty, numberlink, starbattle, tiling
+from . import certify, difficulty, numberlink, numberlink_sat, starbattle, tiling
 from .core import is_cell
 from .numberlink import Numberlink
 from .starbattle import StarBattle
@@ -155,6 +158,7 @@ def build(kind: str, sizes: Sequence[tuple[int, int]], count: int, seed: int,
             raise ValueError("pairs apply to numberlink only")
         if holes is not None and not all(0 <= holes < w * h for w, h in sizes):
             raise ValueError("holes must be 0 or more and fewer than the squares of the board")
+    engine = None if numberlink_sat.available() else "builtin"
     levels, seen = [], set()
     for width, height in dict.fromkeys(sizes):
         made = attempt = failed = 0
@@ -187,7 +191,7 @@ def build(kind: str, sizes: Sequence[tuple[int, int]], count: int, seed: int,
                 "level": 0,
                 "size": f"{width}x{height}",
                 "puzzle": spec,
-                "rating": difficulty.rate(puzzle),
+                "rating": difficulty.rate(puzzle, engine),
                 "solution": _dump_solution(kind, solution),
                 "proof": certify.prove(puzzle, solution),
             })
@@ -199,7 +203,7 @@ def build(kind: str, sizes: Sequence[tuple[int, int]], count: int, seed: int,
         level["level"] = number
     return {"format": FORMAT, "version": VERSION, "type": kind, "seed": seed,
             "sizes": [f"{w}x{h}" for w, h in dict.fromkeys(sizes)], "count": count,
-            "levels": levels}
+            **({"engine": engine} if engine else {}), "levels": levels}
 
 
 def _order(level: dict) -> tuple:

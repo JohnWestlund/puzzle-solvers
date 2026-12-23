@@ -128,7 +128,9 @@ def trimmed_stdlib(data: bytes, unused: tuple) -> bytes:
 
 
 def squeeze(data: bytes) -> bytes:
-    return gzip.compress(data, compresslevel=9, mtime=0)
+    packed = bytearray(gzip.compress(data, compresslevel=9, mtime=0))
+    packed[9] = 255          # "made on": Pythons differ, and the bytes must not
+    return bytes(packed)
 
 
 def licence_index(entries) -> bytes:

@@ -378,10 +378,10 @@ class Numberlink:
         return problems
 
     def is_unique(self) -> bool:
-        """Exactly one solution? Fast with python-sat; correct without it."""
-        if numberlink_sat.available():
-            return self.count(2, backend="sat") == 1
-        return self.parity_ok() and len(self.deduce(limit=2).solutions) == 1
+        """Exactly one solution? With python-sat, or the much slower built-in
+        SAT solver without it; the answer is the same."""
+        backend = "sat" if numberlink_sat.available() else "builtin"
+        return self.count(2, backend=backend) == 1
 
     def check(self, solution: Mapping[str, list[Cell]]) -> list[str]:
         """Problems with a proposed solution ([] means it is valid)."""
@@ -570,10 +570,6 @@ def mixed_cover(rng: random.Random, width: int, height: int, n_paths: int,
 
 #: Above this many open cells :func:`generate` switches to the large-grid method.
 LARGE = 81
-#: Above this many, the large-grid method needs python-sat to finish.
-LARGE_NEEDS_SAT = 100
-
-
 #: Path covers that may fail in a row before the request is called impossible.
 GIVE_UP = 10
 
@@ -615,17 +611,13 @@ def generate(rng: random.Random, width: int, height: int, n_pairs: int,
 
     Grids with more than :data:`LARGE` open cells use :func:`mixed_cover` and
     an exact uniqueness test with no search budget (``max_nodes`` is not
-    used). Up to :data:`LARGE_NEEDS_SAT` open cells a seed gives the same
-    puzzle with or without python-sat; unique puzzles bigger than that need
-    python-sat.
+    used). A seed gives the same puzzle with or without python-sat; without it
+    12x12 takes seconds and 14x14 can take over a minute.
     """
     walls = set(walls)
     cells = width * height - len(walls)
     _check_request(width, height, n_pairs, walls, min_len)
     if cells > LARGE:
-        if unique and cells > LARGE_NEEDS_SAT and not numberlink_sat.available():
-            raise ImportError(f"unique puzzles over {LARGE_NEEDS_SAT} cells need "
-                              "python-sat: pip install python-sat")
         failed = 0
         for _ in range(max_tries):
             cover = mixed_cover(rng, width, height, n_pairs, walls, min_len, slack)

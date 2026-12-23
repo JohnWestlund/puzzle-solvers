@@ -16,8 +16,9 @@ added:
   the claimed solution is *not* used. Any second solution would satisfy it.
 
 ``steps`` is a DRUP proof that all of this together cannot be satisfied, so no
-second solution exists. Making a certificate needs python-sat; checking one
-(:func:`verify`) needs only the standard library.
+second solution exists. Making a certificate uses python-sat when it is
+installed and :mod:`puzzlesolvers.cdcl` when it is not (slower, longer proofs);
+checking one (:func:`verify`) needs only the standard library.
 
 What is trusted: that every solution of the puzzle satisfies the model built
 here, and the checker in :mod:`puzzlesolvers.rup`. The solver that found the
@@ -26,7 +27,7 @@ proof is not trusted.
 
 from __future__ import annotations
 
-from . import numberlink_sat, rup
+from . import cdcl, numberlink_sat, rup
 from .numberlink import Numberlink
 from .starbattle import StarBattle
 from .tiling import Tiling
@@ -68,15 +69,19 @@ def _loop_problem(model, cut) -> str | None:
     return None
 
 
+def _solver(clauses):
+    """A solver that records a proof."""
+    if not numberlink_sat.available():
+        return cdcl.Solver(bootstrap_with=clauses, with_proof=True)
+    from pysat.solvers import Solver
+    return Solver(name=ENGINE, bootstrap_with=clauses, with_proof=True)
+
+
 def prove(puzzle, solution) -> dict:
     """A certificate that ``solution`` is the only one.
 
     Raises ValueError if the solution is wrong or not unique.
     """
-    if not numberlink_sat.available():
-        raise ImportError("making a proof needs python-sat: pip install python-sat")
-    from pysat.solvers import Solver
-
     problems = puzzle.check(solution)
     if problems:
         raise ValueError(f"not a solution: {problems}")
@@ -88,7 +93,7 @@ def prove(puzzle, solution) -> dict:
         full = formula + loops_forbidden
         if any(not c for c in full):
             return {"encoding": ENCODING, "cuts": cuts, "steps": [[]]}
-        with Solver(name=ENGINE, bootstrap_with=full, with_proof=True) as sat:
+        with _solver(full) as sat:
             if sat.solve():
                 if model is None:
                     raise ValueError("the solution is not unique")

@@ -80,7 +80,9 @@ python -m puzzlesolvers check-pack pack.json
 `--count` is per size. The file is JSON, one level per line, ordered easy to
 hard, and the same arguments give the same bytes. Each level has the puzzle,
 its rating, its solution and a proof that no other solution exists. Building
-needs python-sat. Checking a pack needs only the standard library. The format
+and checking need only the standard library. With python-sat building is much
+faster; without it the ratings, and so possibly the order, differ, and the file
+says `"engine": "builtin"`. The format
 is described in `puzzlesolvers/pack.py`, the proof in
 `puzzlesolvers/certify.py`, and the rating in [docs/RATING.md](docs/RATING.md).
 
@@ -106,8 +108,9 @@ Unique puzzles up to 14x14 take seconds or less with python-sat (seeds 0-49,
 | 12x12 | 0.05 s | 0.28 s |
 | 14x14 | 0.56 s | 2.84 s |
 
-`python tools/bench_generate.py` repeats the measurement. Without python-sat
-unique puzzles stop at 100 cells.
+`python tools/bench_generate.py` repeats the measurement. A seed gives the same
+puzzle without python-sat, more slowly (`--no-sat`, seeds 0-9): 12x12 median
+0.8 s, worst 1.9 s; 14x14 median 20 s, worst 92 s.
 
 ## Star Battle
 
@@ -147,19 +150,19 @@ stars at 12x12; 4-core cloud machine, Python 3.13):
 
 | size | stars | median | worst |
 |---|---|---|---|
-| 8x8 | 1 | 0.01 s | 0.10 s |
-| 10x10 | 1 | 0.12 s | 0.51 s |
-| 12x12 | 1 | 1.3 s | 14 s |
-| 14x14 | 1 | 1.6 s | 11 s |
+| 8x8 | 1 | 0.03 s | 0.13 s |
+| 10x10 | 1 | 0.37 s | 3.2 s |
+| 12x12 | 1 | 1.3 s | 3.4 s |
+| 14x14 | 1 | 2.0 s | 7.5 s |
 | 10x10 | 2 | 0.28 s | 2.6 s |
 | 12x12 | 2 | 39 s | 134 s |
 | 12x12 | 3 | 0.6 s | 1.2 s |
 
-Much larger is not practical: 16x16 with one star takes about a minute, and
-14x14 with three stars may run far longer than that. Above 12x12 (one star) or
-10x10 (more) the generator makes region sizes uneven. That keeps it fast but
-costs quality: with one star, a 13x13 or 14x14 board has on average about four
-one-square regions, each a star given away (a 12x12 has one or two).
+Much larger gets slow: 16x16 with one star takes up to a minute, and 14x14 with
+three stars may run far longer. With one star no region is a single square,
+which would give its star away. From 12x12 (one star) or 11x11 (more) the
+generator makes region sizes uneven. That keeps it fast but makes puzzles
+easier: a 13x13 or 14x14 one-star board has about six two-square regions.
 
 Apart from the 1x1 board, one star needs at least 4x4, two stars 8x8 and three
 stars 12x12.
@@ -205,8 +208,8 @@ types. Above about 9x9 it stops being useful; see
 
 ## Web page
 
-`web/` is a static page where you draw a Numberlink or tiling puzzle and solve
-it in the browser with this library. `python tools/build_web.py` writes it to
+`web/` is a static page where you draw a Numberlink, tiling or Star Battle
+puzzle and solve it in the browser with this library. `python tools/build_web.py` writes it to
 `dist/web/`. See [docs/WEB.md](docs/WEB.md).
 
 The library includes a small SAT solver of its own for places without

@@ -36,7 +36,8 @@ def _luby(i: int) -> int:
 
 
 class Solver:
-    def __init__(self, bootstrap_with=()):
+    def __init__(self, bootstrap_with=(), with_proof: bool = False):
+        self._proof = [] if with_proof else None    # every clause learnt, in order
         self._ok = True
         self._n = 0
         self._value = [0, 0]        # per literal: 1 true, -1 false, 0 open
@@ -114,6 +115,14 @@ class Solver:
 
     def accum_stats(self) -> dict:
         return dict(self._stats)
+
+    def get_proof(self) -> list[str] | None:
+        """With ``with_proof``, the clauses learnt, as DRUP lines: each follows
+        by unit propagation from the clauses before it. Once nothing satisfies
+        the clauses the last line is the empty one."""
+        if self._proof is None:
+            return None
+        return self._proof + ([] if self._ok else ["0"])
 
     # ---- the machinery --------------------------------------------------
     def _grow(self, var: int) -> None:
@@ -312,6 +321,9 @@ class Solver:
                     self._ok = False
                     return False
                 learnt, back = self._analyze(conflict)
+                if self._proof is not None:
+                    self._proof.append(" ".join(
+                        [str(-(lit >> 1) if lit & 1 else lit >> 1) for lit in learnt] + ["0"]))
                 self._cancel(back)
                 if len(learnt) == 1:
                     self._assign(learnt[0], None)

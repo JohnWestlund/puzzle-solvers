@@ -232,3 +232,11 @@ def test_command_line(capsys):
     assert "error:" in capsys.readouterr().err
     with pytest.raises(SystemExit):
         starbattle_main(["--generate", "6x5"])
+
+
+@pytest.mark.parametrize("size", [4, 6, 8, 10])
+def test_one_star_puzzles_give_no_star_away(size):
+    for seed in range(20 if size < 9 else 6):
+        puzzle = starbattle.generate(random.Random(seed), size)
+        assert min(len(cells) for cells in puzzle.regions.values()) >= 2, (size, seed)
+        assert puzzle.count(2) == 1

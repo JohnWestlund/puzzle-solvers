@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from puzzlesolvers import Numberlink, cdcl, difficulty, numberlink_sat, webapi
+from puzzlesolvers import Numberlink, cdcl, difficulty, numberlink_sat, rup, webapi
 from puzzlesolvers.core import SearchBudgetExceeded, SearchStats
 from puzzlesolvers.numberlink import generate
 
@@ -167,3 +167,21 @@ def test_command_line_builtin_backend():
         return sorted(block.split("\n", 1)[1].strip() for block in blocks)
 
     assert run("builtin") == run("search") and len(run("builtin")) == 4
+
+
+def test_builtin_proofs_pass_the_checker():
+    rng = random.Random(17)
+    refuted = 0
+    for _ in range(3000):
+        variables = rng.randint(1, 9)
+        clauses = [[rng.choice((1, -1)) * rng.randint(1, variables) for _ in range(rng.randint(1, 3))]
+                   for _ in range(rng.randint(1, 40))]
+        solver = cdcl.Solver(bootstrap_with=clauses, with_proof=True)
+        if solver.solve():
+            continue
+        steps = [[int(x) for x in line.split()[:-1]] for line in solver.get_proof()]
+        assert steps[-1] == []
+        rup.check(clauses, steps)                  # raises unless every step follows
+        refuted += 1
+    assert refuted > 500
+    assert cdcl.Solver([[1]]).get_proof() is None

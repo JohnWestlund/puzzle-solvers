@@ -31,7 +31,7 @@ def main(argv=None) -> int:
         return star_battle(args)
     if args.no_sat:
         numberlink_sat._Solver = None
-    engine = "SAT" if numberlink_sat.available() else "deduction only"
+    engine = "SAT" if numberlink_sat.available() else "built-in SAT solver"
     print(f"Python {sys.version.split()[0]}, uniqueness test: {engine}, "
           f"seeds 0-{args.seeds - 1}")
     print("size    median s   worst s   pairs")

@@ -20,7 +20,7 @@ export const EXAMPLES = {
     ["6 × 6, one star",
       "-g 'A,A,B,B,B,C.A,A,D,D,C,C.E,E,D,D,D,C.E,E,E,D,D,F.E,E,E,E,F,F.E,E,E,F,F,F' --stars 1"],
     ["10 × 10, one star",
-      "-g 'A,A,A,B,B,C,C,C,C,D.A,A,A,B,B,C,C,C,D,D.A,A,A,C,C,C,C,C,C,D.A,A,A,E,C,C,A,C,D,D.F,F,A,A,A,A,A,A,D,G.F,F,H,A,A,A,I,A,A,I.F,J,H,H,H,H,I,I,I,I.J,J,H,H,H,I,I,I,I,I.J,H,H,H,H,H,H,I,I,I.J,J,H,H,H,H,H,I,I,I' --stars 1"],
+      "-g 'A,A,A,A,A,A,B,B,B,B.C,C,A,A,A,A,A,B,B,B.A,A,A,D,D,D,E,E,F,F.D,D,D,D,D,D,E,F,F,F.D,D,D,D,D,D,E,G,F,F.D,D,D,D,D,E,E,G,F,F.H,H,D,D,I,E,E,E,F,J.H,H,D,D,I,J,J,E,J,J.H,H,D,H,J,J,E,E,J,J.H,H,H,H,J,J,J,J,J,J' --stars 1"],
     ["10 × 10, two stars",
       "-g 'A,A,A,B,B,C,C,C,C,C.A,A,B,B,B,C,C,C,D,C.A,B,B,B,E,C,C,C,D,C.F,B,B,B,E,C,C,D,D,D.F,F,B,E,E,E,E,D,D,G.H,F,F,E,E,E,D,D,D,G.H,H,H,E,E,E,G,G,G,G.H,H,H,E,I,I,J,J,J,G.H,H,H,I,I,J,J,J,J,G.H,H,H,H,I,J,J,J,J,G' --stars 2"],
     ["More than one answer",
