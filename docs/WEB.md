@@ -64,7 +64,11 @@ needs to:
 - preferably compress text files. `pyodide.asm.mjs` is 1.25 MB, or 0.26 MB
   compressed. The two biggest files are already compressed by the build;
 - send `ETag` or `Last-Modified`, as almost every host does. Without either,
-  storing the offline copy downloads every file a second time.
+  storing the offline copy downloads every file a second time;
+- send the files **unchanged**. The offline copy is stored only when every file
+  matches the release's hash, so a host that minifies them or adds a script to
+  the page turns offline use off (the page still works online). Unpacking the
+  `.gz` files in transit is fine.
 
 Nothing was published or deployed while making this.
 
@@ -74,7 +78,8 @@ Nothing was published or deployed while making this.
    whole folder over the old one.
 2. A visitor gets the new version on the visit after next: the first visit
    fetches it in the background, and it takes over once every tab of the page
-   is closed.
+   is closed (WebKit sometimes does so sooner; a reload settles it). While an
+   upload is only half done, visitors keep the last release.
 3. To move to a new Pyodide, change `PYODIDE_VERSION` and its SHA-256 in
    `tools/build_web.py`, check the licence list, and run the tests. The
    python-sat wheel, if used, has to match Pyodide's Python.
@@ -178,7 +183,8 @@ and 4.7 s; 10x10 two stars, 0.5 and 4.1 s. The page warns above 196 squares
 
 The page accepts grids up to 30x30 and warns above 324 open squares (18x18) for
 Numberlink, or 576 (24x24) for tiling. It works the difficulty out by itself up
-to 144 open squares (Numberlink) or 48 (tiling), and on request above that.
+to 144 open squares (Numberlink), 100 (Star Battle) or 48 (tiling), and on
+request above that.
 Cancel always works, because it ends the worker and starts a new one.
 
 ## Download size and first load
@@ -236,7 +242,8 @@ Chromium, Firefox, WebKit, an iPhone 13 profile and a Pixel 7 profile.
 - [x] Runs in the browser, in a web worker, on the same Python library through
   Pyodide 314.0.8, served from the page's own folder.
 - [x] Shows the solution on the grid, whether it is the only one, and a
-  difficulty rating (above 144 open squares, or 48 for tiling, by a button).
+  difficulty rating (above 144 open squares, 100 for Star Battle or 48 for
+  tiling, by a button).
   *"says when there is more than one solution", "a large puzzle is rated only
   when asked".*
 - [x] Cancel always works, also with Escape. *"Cancel stops a long solve, and
@@ -310,8 +317,8 @@ to or watched them**: whether they feel right is for a person to judge.
 - [x] Works offline after the first load. *"works without a server after the
   first load".*
 - [x] A new release reaches returning visitors, and a second copy of the page
-  on the same site leaves the first one's offline files alone.
-  *`update.spec.mjs`.*
+  on the same site leaves the first one's offline files alone. A half-uploaded
+  release is not stored. *`update.spec.mjs`.*
 - [x] Download size and first-load time measured, above.
 - [x] Licence texts for everything shipped, under
   [`web/licences/`](../web/licences), linked from the foot of the page: CPython

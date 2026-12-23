@@ -13,6 +13,7 @@ docs/WEB.md first: it contains Lingeling, whose licence does not permit this.
 from __future__ import annotations
 
 import argparse
+import base64
 import gzip
 import hashlib
 import io
@@ -155,6 +156,14 @@ def licence_index(entries) -> bytes:
 """.encode()
 
 
+def integrity(name: str, data: bytes) -> str:
+    """What the service worker will accept as this file. A ``.gz`` file may
+    arrive unpacked, from a server that says it is only compressed in transit."""
+    forms = [data] + ([gzip.decompress(data)] if name.endswith(".gz") else [])
+    return " ".join("sha256-" + base64.b64encode(hashlib.sha256(form).digest()).decode()
+                    for form in forms)
+
+
 def files_for(engine: str) -> dict[str, bytes]:
     """Every file of the built page, by its path inside the folder."""
     web = ROOT / "web"
@@ -195,7 +204,8 @@ def files_for(engine: str) -> dict[str, bytes]:
         digest.update(f"{name}\0{len(out[name])}\0".encode() + out[name])
     worker = (web / "sw.js").read_text(encoding="utf-8")
     digest.update(worker.encode())
-    listed = ["./", *sorted(out)]
+    listed = {"./": integrity("index.html", out["index.html"]),
+              **{name: integrity(name, out[name]) for name in sorted(out)}}
     out["sw.js"] = (worker.replace('"__VERSION__"', json.dumps(digest.hexdigest()[:16]))
                     .replace("__FILES__", json.dumps(listed, indent=1))).encode()
     return out

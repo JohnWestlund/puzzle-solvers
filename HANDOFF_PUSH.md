@@ -88,7 +88,11 @@ The fixes from the last row (`c45b414`) were not reviewed again.
   - The search backend can take minutes on some unsolvable 8x8 puzzles without
     the fill rule.
   - In WebKit a new release can take over while the old page is still loading,
-    so one visit could mix old and new files; a reload puts it right.
+    so one visit might mix old and new files; a reload puts it right. Seen only
+    as the early takeover, never as a broken page.
+  - Without python-sat, `numberlink -g`, `solve()`, `count()` and `rate()` use
+    the plain search on large grids, which can take minutes. Pass
+    `--backend builtin` or `backend="builtin"` (`rate()` has no such choice).
   - One-star Star Battle boards from 12x12 up have many two-square regions,
     which makes them easier.
 
@@ -104,10 +108,10 @@ with how to undo it, are in [DECISIONS_PUSH.md](DECISIONS_PUSH.md).
    and a phone, and say which step still confuses.
 2. **Do the sounds and timings feel right?** Recommended: listen before changing
    anything. Pitch, loudness and length are in `web/juice.js`.
-3. **Difficulty words.** They are round numbers, not calibrated, and no tiling
-   board tried scored below "medium". Recommended: keep the words for Numberlink
-   and Star Battle and show only the score for tiling, until real players have
-   rated some puzzles.
+3. **Difficulty words.** They are round numbers, not calibrated, and not
+   comparable between types: tiling boards from 6x6 to 10x10 never scored below
+   "medium", while small ones score "easy" or "very easy". Recommended: leave
+   them until real players have rated some puzzles.
 4. **Before publishing:** merge `push/web-frontend` into the default branch,
    which the page's GitHub link leads to and which does not have the command
    yet. Recommended: also send the page's content security policy as a header

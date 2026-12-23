@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from puzzlesolvers import Numberlink, numberlink_sat, pack
+from puzzlesolvers import Numberlink, difficulty, numberlink_sat, pack
 from puzzlesolvers.cli import numberlink_main
 from puzzlesolvers.numberlink import generate, mixed_cover
 from test_numberlink import brute_colorings, colorings
@@ -162,3 +162,19 @@ def test_without_python_sat_nothing_large_falls_back_to_the_plain_search(monkeyp
     assert numberlink_main(["--generate", "10x10", "--seed", "1", "--difficulty"]) == 0
     out = capsys.readouterr().out
     assert "Solution 1:" in out and "Difficulty: score" in out and "needs python-sat" not in out
+
+
+def test_large_grids_without_python_sat_say_what_to_pass_and_rate_only_answers(monkeypatch, capsys):
+    monkeypatch.setattr(numberlink_sat, "_Solver", None)
+
+    def never(*args, **kwargs):
+        raise AssertionError("an unsolvable grid was rated")
+
+    monkeypatch.setattr(difficulty, "rate", never)
+    # one pair on two squares of the same colour: no answer, seen at once
+    grid = "A,11.1,A,10." + ".".join(["12"] * 10)
+    assert numberlink_main(["-g", grid, "-v"]) == 1
+    out, err = capsys.readouterr()
+    assert "Rating: unsolvable" in out and "--backend builtin" in err
+    assert numberlink_main(["-g", grid, "--backend", "builtin"]) == 1
+    assert capsys.readouterr().err == ""

@@ -262,3 +262,17 @@ judgement calls.
   solved: it shortens what must be trusted (the solver is not) but is no second
   opinion on the model. The second opinion is the plain search, which the tests
   compare with on small grids.
+
+## After the review of the last fixes (2026-12-23)
+
+- **The default without python-sat stays the search**, as the task asked, also
+  for large grids where it can take minutes; `numberlink -g` now says to pass
+  `--backend builtin`. Only packs and `--generate` choose the built-in solver
+  themselves. (An earlier commit's title said nothing large fell back to the
+  search: that was too broad.) **Undo / change:** make `auto` choose `builtin`
+  above `LARGE` in `Numberlink.solutions`.
+- **The offline copy is all or nothing:** each file is checked against the
+  release's hash. A host that rewrites files gets no offline copy. **Undo:**
+  drop `integrity` in `web/sw.js`.
+- **Difficulty words stay**, tiling included: the case for hiding them rested on
+  a sentence that was too broad (small tiling boards do score "easy").

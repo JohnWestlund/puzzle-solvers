@@ -96,6 +96,10 @@ def numberlink_main(argv: list[str] | None = None, prog: str | None = None) -> i
     print()
     limit = None if args.max < 0 else args.max
     backend = args.backend
+    if (args.grid and backend == "auto" and not numberlink_sat.available()
+            and puzzle.open_cells > LARGE):
+        print("note: without python-sat this uses the plain search, which can take very long "
+              "on a large grid; --backend builtin is usually far faster", file=sys.stderr)
     if (args.generate and backend == "auto" and not numberlink_sat.available()
             and puzzle.open_cells > LARGE):
         backend = "builtin"        # the plain search may never finish what was just made
@@ -109,6 +113,8 @@ def numberlink_main(argv: list[str] | None = None, prog: str | None = None) -> i
     if args.verbose or args.generate:
         if puzzle.open_cells <= LARGE:
             _print_rating(puzzle.rate())
+        elif not n:       # the score solves it 8 times over, without the quick checks
+            print("Rating: unsolvable")
         else:
             builtin = args.backend == "builtin" or not numberlink_sat.available()
             look = difficulty.rate(puzzle, "builtin" if builtin else None)
