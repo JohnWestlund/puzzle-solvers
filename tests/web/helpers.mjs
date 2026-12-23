@@ -33,6 +33,7 @@ export async function solve(page) {
 export async function finished(page) {
   await expect(page.locator("#status")).not.toHaveAttribute("data-kind", "busy");
   await expect(page.locator("#solve")).toBeEnabled();
+  await expect(page.locator("#show-all")).toBeHidden();       // the replay is over
 }
 
 export const cell = (page, x, y) => page.locator(`#grid .cell[data-x="${x}"][data-y="${y}"]`);

@@ -155,3 +155,29 @@ Each entry: what, why, how to undo.
 - **Why:** otherwise the off-screen squares could not be reached.
 - **Step 6 (a new puzzle type) was left out**, as the task says to do rather
   than run short on the page.
+
+## Sound and movement on the web page (2026-12-23)
+
+- **What:** the effects live in `web/juice.js`; `web/app.js` only says which
+  squares snap and when a puzzle is ready.
+- **Why:** a later puzzle type then needs only its list of replay steps and its
+  readiness rule.
+- **Undo:** remove the import and the calls; nothing else depends on it.
+- **What:** sounds are made with the Web Audio API: a click is 620 Hz for
+  30 ms, a tick is half as long and half as loud, "ready" is 523 then 784 Hz.
+- **Why:** no audio files to ship or license.
+- **Undo:** `click`, `tick` and `notes` in `web/juice.js`.
+- **What:** a drawn piece locks in when the finger or mouse button is released
+  outside it, or a key is pressed outside it. Undrawing a square ticks too.
+- **Why:** there is no "done" button, and a release, unlike a press, is not
+  also the start of a swipe.
+- **Undo:** `lockIn` in `web/app.js`.
+- **What:** making the grid smaller ticks once, like making it larger.
+- **What:** in tiling the two "ready" notes start 120 ms after the last change,
+  so that they do not sound on top of the piece's click.
+- **What:** "Show all" is a button that appears only while an answer is being
+  shown.
+- **What:** `finished` in the browser tests now also waits for the replay to
+  end, and `agreement.spec.mjs` runs with reduced motion, which skips it.
+- **Why:** the old tests read the finished grid. No assertion was removed or
+  weakened.

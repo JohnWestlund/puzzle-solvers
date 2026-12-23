@@ -5,6 +5,10 @@ import { expect, kind, open, paste, solve, test } from "./helpers.mjs";
 
 const cases = JSON.parse(readFileSync(new URL("cases.json", import.meta.url)));
 
+// This compares answers; without the replay it is several minutes quicker.
+// juice.spec.mjs tests the replay.
+test.use({ reducedMotion: "reduce" });
+
 test(`the same answers as the command line on ${cases.length} puzzles`, async ({ page }) => {
   test.setTimeout(900_000);
   expect(cases.length).toBeGreaterThanOrEqual(100);

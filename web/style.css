@@ -72,7 +72,11 @@ input[type="radio"], input[type="checkbox"] { width: 1.15rem; height: 1.15rem; v
 fieldset label { display: inline-block; padding: .35rem 0; }
 button { cursor: pointer; }
 button:disabled { cursor: default; opacity: .5; }
-button.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); font-weight: 600; min-width: 7rem; }
+/* Solve is plain until the puzzle is ready to try, then filled. */
+button.primary { border: 2px solid var(--accent); font-weight: 600; min-width: 7rem; }
+button.primary.lit { background: var(--accent); color: var(--accent-fg); }
+#ready { font-weight: 600; color: var(--accent); }
+#area.match::after { content: " \2713"; font-weight: 700; color: var(--accent); }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 
 textarea { width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: .4rem; padding: .5rem; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .9rem; }
@@ -85,6 +89,7 @@ pre { overflow: auto; background: var(--panel); border-radius: .4rem; padding: .
 
 /* The grid: square cells that shrink to fit, down to a size one can still tap. */
 .grid-scroll { overflow: auto; max-width: 100%; padding: 3px; margin-bottom: .75rem; }
+.grid-scroll.refused { outline: 3px solid var(--error); outline-offset: -3px; }
 .grid { display: inline-block; border-top: 1px solid var(--line); border-left: 1px solid var(--line); user-select: none; -webkit-user-select: none; }
 .grid-row { display: flex; }
 .cell {
@@ -104,6 +109,7 @@ pre { overflow: auto; background: var(--panel); border-radius: .4rem; padding: .
   touch-action: manipulation;
 }
 .grid.painting:not(.pans) .cell { touch-action: none; }
+.cell > span { pointer-events: none; }
 .cell:focus-visible { outline-offset: -3px; z-index: 2; }
 .cell.wall { background: var(--wall); }
 .cell.hole { background: repeating-linear-gradient(45deg, var(--panel) 0 4px, var(--line) 4px 6px); }
@@ -147,4 +153,5 @@ pre { overflow: auto; background: var(--panel); border-radius: .4rem; padding: .
   .cell.wall, .cell .arm, .piece-grid button[aria-pressed="true"] { background: CanvasText; }
   .cell.hole { border-style: dashed; }
   .cell .end { border: 2px solid CanvasText; }
+  button.primary.lit { border-width: 5px; }
 }

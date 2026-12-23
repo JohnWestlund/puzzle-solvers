@@ -4,6 +4,7 @@ import {
   formatGrid, openCells, parseGrid, parsePaste, shapeText,
 } from "./grid.js";
 import { EXAMPLES, PRESETS } from "./examples.js";
+import * as juice from "./juice.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -24,6 +25,7 @@ const state = {
   numberlink: { cells: blank(5, 5, OPEN), fill: true },
   tiling: { cells: blank(6, 6, OPEN), pieces: [], rotate: true, reflect: false },
   answer: null,           // the solver's reply while it matches what is drawn
+  replay: null,           // while an answer is being shown step by step
   focus: [0, 0],
 };
 
@@ -154,80 +156,217 @@ function span(className, text) {
   return el;
 }
 
-function drawGrid() {
-  const cells = current().cells;
-  const [width, height] = size();
-  const order = state.type === "numberlink" ? labels() : [];
-  const colour = (label) => `c${order.indexOf(label) % 12}`;
+/** What the answer puts on the grid, as steps: the squares each one fills, in
+ *  order, and the squares that snap once it is filled. A new puzzle type gives
+ *  this and puzzleReady(); the replay, sounds and shake are shared. */
+function answerSteps(solution) {
+  if (state.type === "numberlink") {
+    return Object.entries(solution).map(([label, path]) => ({
+      label, cells: path, snap: [path[0], path[path.length - 1]], grows: true,
+    }));
+  }
+  return solution.map(([, placed]) => ({ cells: placed, snap: placed, grows: false }));
+}
 
-  const arms = new Map();             // "x,y" -> { label, sides }
-  const owner = new Map();            // "x,y" -> placement number
+/** The answer's squares, by "x,y". */
+function picture() {
+  const at = new Map();
   const solution = state.answer?.solution;
-  if (solution && state.type === "numberlink") {
-    for (const [label, path] of Object.entries(solution)) {
-      path.forEach(([x, y], i) => {
-        const sides = [];
-        for (const [nx, ny] of [path[i - 1], path[i + 1]].filter(Boolean)) {
+  if (!solution) return at;
+  answerSteps(solution).forEach((step, k) => {
+    step.cells.forEach(([x, y], i) => {
+      const sides = [];
+      if (step.grows) {
+        for (const [nx, ny] of [step.cells[i - 1], step.cells[i + 1]].filter(Boolean)) {
           sides.push(nx > x ? "e" : nx < x ? "w" : ny > y ? "s" : "n");
         }
-        arms.set(`${x},${y}`, { label, sides });
-      });
-    }
-  } else if (solution) {
-    solution.forEach(([, placed], k) => {
-      for (const [x, y] of placed) owner.set(`${x},${y}`, k);
-    });
-  }
-
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const el = cellEls[y][x];
-      const value = cells[y][x];
-      const key = `${x},${y}`;
-      let classes = "cell";
-      let what = "empty";
-      const parts = [];
-      el.style.boxShadow = "";
-      if (state.type === "numberlink") {
-        const path = arms.get(key);
-        if (path) {
-          classes += ` ${colour(path.label)}`;
-          for (const side of path.sides) parts.push(span(`arm ${side}`, ""));
-          what = `on path ${path.label}`;
-        }
-        if (value === WALL) {
-          classes += " wall";
-          what = "wall";
-        } else if (typeof value === "string") {
-          if (!path) classes += ` ${colour(value)}`;
-          parts.push(span("end", value));
-          what = `letter ${value}`;
-        } else if (path) {
-          parts.push(span("through", path.label.toLowerCase()));
-        }
-      } else if (value !== OPEN) {
-        classes += " hole";
-        what = "hole";
-      } else if (owner.has(key)) {
-        const k = owner.get(key);
-        classes += ` placed c${k % 12}`;
-        parts.push(span("mark", placementMark(k)));
-        what = `covered by piece ${placementMark(k)}`;
-        const edges = [["inset 0 3px", x, y - 1], ["inset 0 -3px", x, y + 1],
-          ["inset 3px 0", x - 1, y], ["inset -3px 0", x + 1, y]];
-        el.style.boxShadow = edges
-          .filter(([, nx, ny]) => owner.get(`${nx},${ny}`) !== k)
-          .map(([at]) => `${at} 0 0 var(--fg)`).join(", ");
-      } else {
-        what = "to cover";
       }
-      el.className = classes;
-      el.replaceChildren(...parts);
-      el.dataset.what = what;
-      el.setAttribute("aria-label", describe(x, y));
+      at.set(`${x},${y}`, { step: k, index: i, of: step.cells.length, label: step.label, sides });
+    });
+  });
+  return at;
+}
+
+/** Whether the replay has reached this square of the answer. */
+function reached(mark) {
+  if (!state.replay) return true;
+  const { done, part } = state.replay.progress;
+  return mark.step < done
+    || (mark.step === done && state.type === "numberlink" && mark.index < part * mark.of);
+}
+
+/** Draw one square. It is named after the whole answer, seen or not yet. */
+function paintCell(x, y, answer, order) {
+  const el = cellEls[y][x];
+  const value = current().cells[y][x];
+  const mark = answer.get(`${x},${y}`);
+  const seen = mark && reached(mark) ? mark : null;
+  const colour = (label) => `c${order.indexOf(label) % 12}`;
+  let classes = "cell";
+  let what = "empty";
+  const parts = [];
+  el.style.boxShadow = "";
+  if (state.type === "numberlink") {
+    if (mark) what = `on path ${mark.label}`;
+    if (seen) {
+      classes += ` ${colour(seen.label)}`;
+      for (const side of seen.sides) parts.push(span(`arm ${side}`, ""));
     }
+    if (value === WALL) {
+      classes += " wall";
+      what = "wall";
+    } else if (typeof value === "string") {
+      if (!seen) classes += ` ${colour(value)}`;
+      parts.push(span("end", value));
+      what = `letter ${value}`;
+    } else if (seen) {
+      parts.push(span("through", seen.label.toLowerCase()));
+    }
+  } else if (value !== OPEN) {
+    classes += " hole";
+    what = "hole";
+  } else if (mark) {
+    const k = mark.step;
+    what = `covered by piece ${placementMark(k)}`;
+    if (seen) {
+      classes += ` placed c${k % 12}`;
+      parts.push(span("mark", placementMark(k)));
+      const edges = [["inset 0 3px", x, y - 1], ["inset 0 -3px", x, y + 1],
+        ["inset 3px 0", x - 1, y], ["inset -3px 0", x + 1, y]];
+      el.style.boxShadow = edges
+        .filter(([, nx, ny]) => answer.get(`${nx},${ny}`)?.step !== k)
+        .map(([at]) => `${at} 0 0 var(--fg)`).join(", ");
+    }
+  } else {
+    what = "to cover";
+  }
+  el.className = classes;
+  el.replaceChildren(...parts);
+  el.dataset.what = what;
+  el.setAttribute("aria-label", describe(x, y));
+}
+
+function drawGrid() {
+  const [width, height] = size();
+  const answer = picture();
+  const order = state.type === "numberlink" ? labels() : [];
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) paintCell(x, y, answer, order);
   }
   gridEl.classList.toggle("painting", state.type === "tiling" || tool() !== "letter");
+}
+
+function repaint(cells) {
+  const answer = picture();
+  const order = state.type === "numberlink" ? labels() : [];
+  for (const [x, y] of cells) paintCell(x, y, answer, order);
+}
+
+// ----------------------------------------------------------- showing an answer
+
+/** A replay or a shake is no use off the screen. */
+function bringGridIntoView() {
+  const box = gridEl.parentElement;
+  const { top, bottom } = box.getBoundingClientRect();
+  if (top < 0 || bottom > window.innerHeight) box.scrollIntoView({ block: "nearest" });
+}
+
+/** Put the answer on the grid, one connection at a time. */
+function present() {
+  bringGridIntoView();
+  if (juice.stillness.matches) {
+    drawGrid();
+    $("solution-text").hidden = false;
+    juice.click();
+    return;
+  }
+  const steps = answerSteps(state.answer.solution);
+  state.replay = juice.replay(steps.length, {
+    draw: (k) => {
+      if (steps[k].grows || k < state.replay.progress.done) repaint(steps[k].cells);
+    },
+    landed: (k) => {
+      for (const [x, y] of steps[k].snap) {
+        if (steps[k].grows) juice.swell(cellEls[y][x].querySelector(".end"));
+        else juice.settle(cellEls[y][x]);
+      }
+      juice.click({ limit: true });
+    },
+    end: showAll,
+  });
+  drawGrid();
+  $("show-all").hidden = false;
+}
+
+function stopReplay() {
+  if (!state.replay) return;
+  state.replay.stop();
+  state.replay = null;
+  const lost = document.activeElement === $("show-all");
+  $("show-all").hidden = true;
+  if (!lost) return;
+  if ($("solve").disabled) cellEls[state.focus[1]][state.focus[0]].focus({ preventScroll: true });
+  else $("solve").focus({ preventScroll: true });
+}
+
+/** Finish the replay at once. */
+function showAll() {
+  stopReplay();
+  drawGrid();
+  $("solution-text").hidden = false;
+}
+
+// ---------------------------------------------------------------- ready to try
+
+/** Whether the puzzle is complete enough to be worth solving. */
+function puzzleReady() {
+  if (state.type === "numberlink") {
+    const used = labels();
+    return used.length > 0 && used.every((label) => countOf(label) === 2);
+  }
+  const need = openCells(state.tiling.cells).length;
+  const have = state.tiling.pieces.reduce((sum, p) => sum + p.cells.length * p.count, 0);
+  return need > 0 && have === need && state.tiling.pieces.every((p) => p.cells.length);
+}
+
+const cue = {
+  was: false,         // ready when last looked
+  spent: false,       // Solve has been pressed since the last change
+  wanted: false,      // the two notes are still to be played
+  timer: null,
+  lit: false,
+};
+
+/** After a change. Loading a puzzle is ``quiet``. */
+function checkReady({ quiet = false } = {}) {
+  const now = puzzleReady();
+  clearTimeout(cue.timer);
+  cue.timer = null;                     // any change starts the wait again
+  if (quiet || !now) cue.wanted = false;
+  else if (!cue.was) cue.wanted = true;
+  cue.was = now;
+  showReady();
+}
+
+function showReady() {
+  const lit = cue.was && ready && !cue.spent;
+  if (lit && !cue.lit) juice.glow($("solve"));
+  cue.lit = lit;
+  $("solve").classList.toggle("lit", lit);
+  const words = lit ? "Ready to try" : "";
+  if ($("ready").textContent !== words) $("ready").textContent = words;
+  $("area").classList.toggle("match", lit && state.type === "tiling");
+  if (!lit) {
+    clearTimeout(cue.timer);
+    cue.timer = null;
+  } else if (cue.wanted && !cue.timer) {
+    // Letters are placed one by one, so wait for a pause; a piece after its click.
+    cue.timer = setTimeout(() => {
+      cue.timer = null;
+      cue.wanted = false;
+      juice.notes();
+    }, state.type === "numberlink" ? 1000 : 120);
+  }
 }
 
 const tool = () => document.querySelector('input[name="tool"]:checked').value;
@@ -238,10 +377,33 @@ function announce(text) {
 
 /** Change one square, and say what happened. */
 function setCell(x, y, value) {
-  if (current().cells[y][x] === value) return;
+  const old = current().cells[y][x];
+  if (old === value) return;
   current().cells[y][x] = value;
   changed();
   announce(describe(x, y));
+  setupEffect(x, y, old, value);
+}
+
+/** A letter placed, or a wall or hole added or removed. */
+function setupEffect(x, y, old, value) {
+  const limit = !!drag?.moved;
+  if (typeof value === "string") {
+    const ends = [];
+    current().cells.forEach((row, b) => row.forEach((c, a) => {
+      if (c === value) ends.push(cellEls[b][a]);
+    }));
+    if (ends.length === 2) {
+      for (const el of ends) juice.swell(el.querySelector(".end"));
+      juice.click();
+    } else {
+      juice.swell(cellEls[y][x].querySelector(".end"));
+      juice.tick({ limit });
+    }
+  } else if (old === WALL || value === WALL) {
+    juice.settle(cellEls[y][x]);
+    juice.tick({ limit });
+  }
 }
 
 function placeLetter(x, y, letter) {
@@ -315,18 +477,24 @@ gridEl.addEventListener("pointermove", (event) => {
   if (!at || at.join() === drag.last) return;
   if (!drag.moved) {                        // the drag starts: paint where it began
     const [sx, sy] = drag.start;
+    drag.moved = true;
     apply(sx, sy);
     drag.value = current().cells[sy][sx];
-    drag.moved = true;
   }
   drag.last = at.join();
   setCell(at[0], at[1], drag.value);
 });
+/** The light waits for a drag to end. */
+function endDrag() {
+  const painted = drag?.moved;
+  drag = null;
+  if (painted) checkReady();
+}
 window.addEventListener("pointerup", () => {
   if (drag && !drag.moved) drag = null;
-  else setTimeout(() => { drag = null; }, 0);     // after the click that may follow
+  else setTimeout(endDrag, 0);                  // after the click that may follow
 });
-window.addEventListener("pointercancel", () => { drag = null; });
+window.addEventListener("pointercancel", endDrag);
 gridEl.addEventListener("click", (event) => {
   const at = cellAt(event.target);
   if (!at || drag?.moved) return;
@@ -362,9 +530,11 @@ function drawPieces() {
         button.setAttribute("aria-pressed", filled.has(`${x},${y}`));
         button.setAttribute("aria-label", `Row ${y + 1}, column ${x + 1}`);
         button.addEventListener("click", () => {
+          if (drawing?.piece !== piece) drawing = { piece, before: shapeText(piece.cells) };
           if (filled.has(`${x},${y}`)) piece.cells = piece.cells.filter((c) => c.join() !== `${x},${y}`);
           else piece.cells.push([x, y]);
           changed({ pieces: true });
+          juice.tick();
         });
         shape.append(button);
       }
@@ -418,6 +588,26 @@ function namePieces() {
   });
 }
 
+// The piece being drawn square by square. There is no "done" button: it locks
+// in at the first tap or key press outside it.
+let drawing = null;       // { piece, before: its shape when drawing began }
+
+const itemOf = (piece) => $("pieces").children[state.tiling.pieces.indexOf(piece)];
+
+function lockIn(event) {
+  if (!drawing || itemOf(drawing.piece)?.contains(event.target)) return;
+  const { piece, before } = drawing;
+  drawing = null;
+  if (!piece.cells.length || shapeText(piece.cells) === before) return;
+  // After the tap has done its own work, which may redraw or remove the piece.
+  setTimeout(() => {
+    const item = itemOf(piece);
+    if (!item || state.type !== "tiling") return;       // removed or left: quiet
+    juice.settle(item);
+    juice.click();
+  }, 0);
+}
+
 function areaText() {
   const need = openCells(state.tiling.cells).length;
   const have = state.tiling.pieces.reduce((sum, p) => sum + p.cells.length * p.count, 0);
@@ -426,19 +616,26 @@ function areaText() {
 
 function addPiece(cells, count = 1) {
   const total = state.tiling.pieces.reduce((sum, p) => sum + p.count, 0);
-  if (total + count > MAX_PIECES) return false;
+  if (total + count > MAX_PIECES) return null;
   const key = shapeText(cells);
   const same = state.tiling.pieces.find((p) => p.cells.length && shapeText(p.cells) === key);
-  if (same && cells.length) same.count += count;
-  else state.tiling.pieces.push({ cells, count });
-  return true;
+  if (same && cells.length) {
+    same.count += count;
+    return same;
+  }
+  const piece = { cells, count };
+  state.tiling.pieces.push(piece);
+  return piece;
 }
 
 // -------------------------------------------------------------- keeping up
 
 /** After any edit: the old answer is gone, and the text follows the drawing. */
-function changed({ pieces = false, keepHash = false } = {}) {
+function changed({ pieces = false, keepHash = false, quiet = false } = {}) {
   if (busy) stop("Cancelled: the puzzle changed.");
+  stopReplay();
+  gridEl.parentElement.classList.remove("refused");
+  cue.spent = false;
   if (state.answer || $("status").dataset.kind) {
     state.answer = null;
     showStatus("", "Changed since it was last solved.");
@@ -454,6 +651,7 @@ function changed({ pieces = false, keepHash = false } = {}) {
   $("copied").textContent = "";
   $("area").textContent = state.type === "tiling" ? areaText() : "";
   warnAboutSize();
+  if (!drag?.moved) checkReady({ quiet });
 }
 
 const openSquares = () => (state.type === "tiling"
@@ -495,7 +693,7 @@ function refresh({ keepHash = false } = {}) {
     list.replaceChildren(...EXAMPLES[state.type].map(([name], i) => new Option(name, i)));
   }
   buildGrid();
-  changed({ pieces: tiling, keepHash });
+  changed({ pieces: tiling, keepHash, quiet: true });     // loaded, not drawn
 }
 
 /** Read a paste or a link's contents into the drawing. Throws if it is bad. */
@@ -581,6 +779,7 @@ function buttons() {
   $("solve").disabled = !ready || busy;
   $("cancel").disabled = !busy;
   $("rate").disabled = !ready || busy;
+  showReady();
 }
 
 function startWorker() {
@@ -648,8 +847,12 @@ const seconds = (ms) => (ms < 100 ? "under 0.1 s" : `${(ms / 1000).toFixed(1)} s
 async function solve() {
   if (!ready || busy) return;
   busy = true;
+  cue.spent = true;
+  cue.wanted = false;
   buttons();
   const id = serial + 1;
+  stopReplay();
+  gridEl.parentElement.classList.remove("refused");
   state.answer = null;
   drawGrid();
   $("rating").textContent = "";
@@ -672,14 +875,15 @@ async function solve() {
   } else if (reply.status === "none") {
     state.answer = reply;
     showStatus("none", `No solution. ${reply.reason}`.trim());
+    bringGridIntoView();                      // only a proof that there is none
+    juice.shake(gridEl.parentElement);
   } else {
     state.answer = reply;
     showStatus(reply.status, reply.status === "unique"
       ? `Solved in ${took}. This is the only solution.`
       : `Solved in ${took}. There is more than one solution; one of them is shown.`);
     $("solution-text").textContent = reply.text;
-    $("solution-text").hidden = false;
-    drawGrid();
+    present();
     if (openSquares() > RATE_AT_ONCE[state.type]) {
       $("rating").textContent = "Difficulty: not worked out. For a puzzle this large it can "
         + "take many minutes.";
@@ -773,6 +977,10 @@ function resize() {
   current().cells = blank(w, h, OPEN).map((row, y) => row.map((v, x) => old[y]?.[x] ?? v));
   buildGrid();
   changed();
+  cellEls.forEach((row, y) => row.forEach((el, x) => {
+    if (x >= width || y >= height) juice.grow(el);
+  }));
+  juice.tick();
 }
 $("width").addEventListener("change", resize);
 $("height").addEventListener("change", resize);
@@ -791,11 +999,16 @@ $("preset").replaceChildren(
   ...Object.keys(PRESETS).map((name) => new Option(name, name)), new Option("Blank, draw your own", ""));
 $("add-piece").addEventListener("click", () => {
   const name = $("preset").value;
-  if (!addPiece(name ? openCells(parseGrid(PRESETS[name])) : [])) {
+  const piece = addPiece(name ? openCells(parseGrid(PRESETS[name])) : []);
+  if (!piece) {
     announce(`No more than ${MAX_PIECES} pieces.`);
     return;
   }
   changed({ pieces: true });
+  if (name) {                               // a ready-made shape snaps in
+    juice.settle($("pieces").children[state.tiling.pieces.indexOf(piece)]);
+    juice.click();
+  }
   announce(name ? `${name} added.` : "Blank piece added.");
 });
 $("clear-pieces").addEventListener("click", () => {
@@ -840,6 +1053,18 @@ $("copy-link").addEventListener("click", () => {
 });
 
 $("solve").addEventListener("click", solve);
+$("show-all").addEventListener("click", showAll);
+juice.sound.on = $("sound").checked;
+$("sound").addEventListener("change", () => {
+  juice.sound.on = $("sound").checked;
+  juice.unlock();
+});
+// Capturing, so sound is allowed before the control's own handler wants it.
+for (const type of ["pointerdown", "pointerup", "keydown", "click"]) {
+  document.addEventListener(type, juice.unlock, true);
+}
+document.addEventListener("pointerup", lockIn, true);
+document.addEventListener("keydown", lockIn, true);
 $("rate").addEventListener("click", async () => {
   if (!ready || busy) return;
   busy = true;

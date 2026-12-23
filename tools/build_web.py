@@ -34,7 +34,7 @@ PYSAT = ("https://files.pythonhosted.org/packages/46/3b/ef947338e247a8559e45af8a
          "d7f28aa058d3c9a288c7f/python_sat-1.9.dev27-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
          "839eb452b1793d37fa70292297cfec7b8783d04e1bc5ccf06428e4a83b98a0cb")
 
-PAGE = ("index.html", "style.css", "app.js", "grid.js", "examples.js", "worker.js", "icon.svg")
+PAGE = ("index.html", "style.css", "app.js", "grid.js", "examples.js", "juice.js", "worker.js", "icon.svg")
 RUNTIME = ("pyodide.mjs", "pyodide.asm.mjs")
 
 # Parts of Python's library the page never imports. Leaving them out makes the

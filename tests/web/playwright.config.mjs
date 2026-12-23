@@ -21,7 +21,7 @@ export default defineConfig({
     { name: "chromium", use: { ...devices["Desktop Chrome"] } },
     { name: "firefox", use: { ...devices["Desktop Firefox"] } },
     { name: "webkit", use: { ...devices["Desktop Safari"] } },
-    { name: "phone-webkit", use: { ...devices["iPhone 13"] }, testMatch: ["page.spec.mjs", "screenshots.spec.mjs"] },
-    { name: "phone-chromium", use: { ...devices["Pixel 7"] }, testMatch: "page.spec.mjs" },
+    { name: "phone-webkit", use: { ...devices["iPhone 13"] }, testMatch: ["page.spec.mjs", "juice.spec.mjs", "screenshots.spec.mjs"] },
+    { name: "phone-chromium", use: { ...devices["Pixel 7"] }, testMatch: ["page.spec.mjs", "juice.spec.mjs"] },
   ],
 });
