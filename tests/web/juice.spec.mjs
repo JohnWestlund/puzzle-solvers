@@ -549,3 +549,13 @@ test("a drag that draws the last square needed lights Solve", async ({ page }) =
   await page.mouse.up();
   await expect(page.locator("#solve.lit")).toHaveCount(1);
 });
+
+test("taking a square off a piece that makes the puzzle ready sounds ready", async ({ page }) => {
+  await page.goto("about:blank");                           // a new link needs a new page
+  await open(page, "./#b=2&p=3");
+  await page.click(".piece .edit");
+  await forget(page);
+  await page.locator('.piece-grid button[aria-pressed="true"]').last().click();
+  await expect(page.locator("#solve.lit")).toHaveCount(1);
+  await expect.poll(() => sounds(page)).toEqual(["tick", "note", "note"]);
+});

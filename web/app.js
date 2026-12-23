@@ -144,7 +144,8 @@ const quoted = (text) =>
 function puzzleText() {
   if (state.type === "numberlink") {
     const grid = formatGrid(state.numberlink.cells);
-    if (state.numberlink.fill && !grid.startsWith("-")) return grid;
+    // bare unless reading it back could change it
+    if (state.numberlink.fill && !grid.startsWith("-") && !/['"]/.test(grid)) return grid;
     return `-g ${quoted(grid)}${state.numberlink.fill ? "" : " --no-fill"}`;
   }
   if (state.type === "starbattle") {
@@ -664,6 +665,7 @@ function picture_of(cells) {
   box.className = "shape";
   box.setAttribute("aria-hidden", "true");
   box.style.setProperty("--span", Math.max(width, height));
+  box.classList.toggle("long", Math.max(width, height) > 12);   // gaps would eat the squares
   box.style.gridTemplateColumns = `repeat(${width}, var(--dot))`;
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
@@ -734,7 +736,7 @@ function editor(piece, i) {
         const value = square.getAttribute("aria-pressed") !== "true";
         if (!paintSquare(piece, square.dataset.key, value)) return;
         square.setAttribute("aria-pressed", value);
-        changed({ quiet: !value });
+        changed();
         juice.tick();
         makeRoom(piece);
       });
@@ -765,7 +767,7 @@ function makeRoom(piece) {
 function fitEditor() {
   const grid = $("pieces").querySelector(".piece-grid");
   grid?.classList.toggle("pans", grid.scrollWidth > grid.clientWidth
-    || grid.scrollHeight > grid.clientHeight || grid.offsetHeight > window.innerHeight * 0.5);
+    || grid.scrollHeight > grid.clientHeight || grid.offsetHeight > window.innerHeight * 0.7);
 }
 
 /** A blank piece that was left behind is nothing: take it out. */
@@ -841,7 +843,8 @@ function drawPieces() {
       count.value = piece.count;
       const had = document.activeElement === fewer;
       fewer.disabled = piece.count <= 1;
-      if (had && fewer.disabled) more.focus();    // a disabled button loses it
+      // a disabled button loses the focus; not to "+", which a held Enter would press
+      if (had && fewer.disabled) count.focus();
       juice.tick();
     };
     const fewer = button("−", "fewer", () => step(-1));

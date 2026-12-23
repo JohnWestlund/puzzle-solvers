@@ -30,6 +30,8 @@ export function parseGrid(input) {
         if (/^[+-]?\p{Nd}+$/u.test(token)) {
           throw new Error(`Write numbers with the digits 0 to 9, not "${token.slice(0, 8)}".`);
         }
+        // a label is shown in a command to copy: a terminal would obey these
+        if (/\p{Cc}/u.test(token)) throw new Error("A label has a character that cannot be shown.");
         if ([...token].length > MAX_LABEL) {
           throw new Error(`The label "${[...token].slice(0, MAX_LABEL).join("")}…" is too long.`);
         }
@@ -128,7 +130,7 @@ export function parsePaste(input) {
   if (!text) throw new Error("There is nothing to read. Paste a puzzle into the box first.");
   if (text.length > 20000) throw new Error("That text is too long to be a puzzle.");
   if (!/(^|\s)-[a-z-]/i.test(text)) {
-    return { type: "numberlink", grid: text.replace(/^['"]|['"]$/g, ""), fill: true };
+    return { type: "numberlink", grid: text.replace(/^(['"])(.*)\1$/s, "$2"), fill: true };
   }
   const list = words(text.replace(/\\\r?\n/g, " "));
   const value = {};

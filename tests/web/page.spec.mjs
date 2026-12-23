@@ -470,13 +470,25 @@ test("wide and tall pieces stay on a narrow screen", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await open(page);
   const inside = () => page.evaluate(() => {
+    const picture = document.querySelector("#pieces .piece:not(.editing) .shape");
+    if (picture) {                        // every square of it in view, clear of the buttons
+      const own = document.querySelector("#pieces .piece").getBoundingClientRect();
+      const others = [...document.querySelectorAll("#pieces .piece button, #pieces .piece input")]
+        .map((el) => el.getBoundingClientRect());
+      for (const square of picture.children) {
+        const at = square.getBoundingClientRect();
+        if (at.left < own.left || at.right > own.right) return false;
+        if (square.classList.contains("on") && others.some((o) => at.left < o.right - 1
+            && o.left < at.right - 1 && at.top < o.bottom - 1 && o.top < at.bottom - 1)) return false;
+      }
+    }
     const box = document.querySelector("#tools-tiling").getBoundingClientRect();
     const card = document.querySelector("#pieces .piece").getBoundingClientRect();
     const [minus, plus] = [".fewer", ".more"].map((s) => document.querySelector(s).getBoundingClientRect());
     return document.documentElement.scrollWidth <= window.innerWidth
       && card.left >= box.left - 1 && card.right <= box.right + 1 && Math.abs(minus.top - plus.top) < 2;
   });
-  for (const piece of ["10", "30", "1.1.1.1.1.1.1.1.1.1.1.1"]) {
+  for (const piece of ["4", "5", "10", "30", "1.1.1.1.1.1.1.1.1.1.1.1"]) {
     await open(page, `./#b=12.12&p=${piece}`);
     expect(await inside(), piece).toBe(true);
     await page.click(".piece .edit");
@@ -509,6 +521,47 @@ test("a tap in the drawing grid does not move it", async ({ page }) => {
   await square.click();                                     // and growing keeps the place too
   await page.getByRole("button", { name: "Row 13, column 4" }).click();
   expect(await page.locator(".piece-grid").evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+});
+
+test("adding a column does not move the drawing grid", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await open(page, "./#b=6.6&p=4");
+  await page.click(".piece .edit");
+  const square = page.getByRole("button", { name: "Row 2, column 6" });
+  const before = await square.boundingBox();
+  await square.click();
+  await expect(page.getByRole("button", { name: "Row 2, column 7" })).toHaveCount(1);
+  const after = await square.boundingBox();
+  expect(Math.abs(after.x - before.x)).toBeLessThan(1);
+  expect(Math.abs(after.y - before.y)).toBeLessThan(1);
+});
+
+test("a small drawing grid is drawn by dragging on a phone held sideways", async ({ page }) => {
+  await page.setViewportSize({ width: 667, height: 375 });
+  await open(page);
+  await page.check('input[name="type"][value="tiling"]');
+  await page.click("#add-piece");
+  await expect(page.locator(".piece-grid")).not.toHaveClass(/pans/);
+});
+
+test("a label cannot carry a character a terminal would obey", async ({ page }) => {
+  for (const code of ["%03", "%1B", "%C2%85", "%1C"]) {
+    await page.goto("about:blank");
+    await open(page, `./#g=A${code},B.B,A${code}`);
+    await expect(page.locator("#paste-error")).toContainText("cannot be shown");
+    const command = await page.locator("#command").textContent();
+    expect(command).not.toMatch(/\p{Cc}/u);
+  }
+});
+
+test("a label with quotes at its ends survives the text box", async ({ page }) => {
+  await open(page, "./#g=%22a,B.B,%22a");
+  await advanced(page);
+  const shown = await page.locator("#text").inputValue();
+  await page.click("#use-text");
+  await expect(page.locator("#paste-error")).toHaveText("");
+  await expect(page.locator("#text")).toHaveValue(shown);
+  await expect(page.locator('.cell[data-x="0"][data-y="0"]')).toHaveAttribute("aria-label", /"a/);
 });
 
 test("a drawn piece is described in words, and the keyboard draws it", async ({ page }) => {
@@ -555,5 +608,7 @@ test("minus keeps the keyboard's place when it reaches one", async ({ page }) =>
   await open(page, "./#b=4.4&p=2.2&p=2.2");
   await page.getByRole("button", { name: "One fewer of piece a" }).focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("button", { name: "One more of piece a" })).toBeFocused();
+  await expect(page.getByLabel("How many of piece a")).toBeFocused();
+  await page.keyboard.press("Enter");                        // a second press adds nothing back
+  await expect(page.getByLabel("How many of piece a")).toHaveValue("1");
 });

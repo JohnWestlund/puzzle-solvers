@@ -148,6 +148,7 @@ pre { overflow: auto; background: var(--panel); border-radius: .4rem; padding: .
 .piece .shape { min-height: 3rem; align-content: center; }
 .piece.editing { border: 2px solid var(--accent); }
 .piece-grid { --square: 2.25rem; display: grid; gap: 2px; max-width: 100%; max-height: 60vh; overflow: auto; padding: 3px; }
+.piece.editing .piece-grid { align-self: flex-start; }    /* a new column moves nothing */
 .piece-grid button { width: var(--square); height: var(--square); min-height: 0; padding: 0; border-radius: .2rem; }
 .piece-grid:not(.pans) button { touch-action: none; }
 .piece-grid button[aria-pressed="true"] { background: var(--fg); border-color: var(--fg); }
@@ -165,7 +166,8 @@ details.help { margin: 0 0 .5rem; }
 
 /* Shapes are drawn as little pictures, to add and to list. */
 .shape { --dot: .6rem; display: grid; gap: 1px; justify-content: center; }
-.piece .shape { --dot: min(1rem, calc(4.5rem / var(--span))); }
+.piece .shape { --dot: min(1rem, calc((4.5rem - var(--span) * 1px) / var(--span))); }
+.piece .shape.long { --dot: calc(4.5rem / var(--span)); gap: 0; }
 .shape > span { width: var(--dot); height: var(--dot); }
 .shape > span.on { background: var(--fg); border-radius: 1px; }
 .palette { display: flex; flex-wrap: wrap; gap: .4rem; }
@@ -175,7 +177,7 @@ details.help { margin: 0 0 .5rem; }
 /* On a phone a piece is one short row: its picture, then what can be done with it. */
 @media (max-width: 40rem) {
   .pieces { flex-direction: column; }
-  .piece:not(.editing) { display: grid; grid-template-columns: minmax(0, 1fr) auto; justify-items: center; column-gap: .5rem; }
+  .piece:not(.editing) { display: grid; grid-template-columns: minmax(4.75rem, 1fr) auto; justify-items: center; column-gap: .5rem; }
   .piece:not(.editing) > :nth-child(1) { grid-area: 1 / 1; margin: 0; }
   .piece:not(.editing) > :nth-child(2) { grid-area: 2 / 1; }
   .piece:not(.editing) > :nth-child(3) { grid-area: 1 / 2; }
