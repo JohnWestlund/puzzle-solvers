@@ -132,7 +132,9 @@ export function parsePaste(input) {
   if (!/(^|\s)-[a-z-]/i.test(text)) {
     return { type: "numberlink", grid: text.replace(/^(['"])(.*)\1$/s, "$2"), fill: true };
   }
-  const list = words(text.replace(/\\\r?\n/g, " "));
+  // "--stars=2" means "--stars 2", as it does to the command line
+  const list = words(text.replace(/\\\r?\n/g, " "))
+    .flatMap((word) => /^(--[a-z-]+)=(.*)$/s.exec(word)?.slice(1) ?? [word]);
   const value = {};
   const pieces = [];
   const flags = new Set();

@@ -96,10 +96,48 @@ for (const [count, side] of [["1", 8], ["2", 8]]) {
   });
 }
 
+test("the heavy lines are where the regions change", async ({ page }) => {
+  await paste(page, `-g ${FOUR} --stars 1`);
+  await expect(cell(page, 0, 0)).toHaveClass(/edge-s/);
+  await expect(cell(page, 0, 0)).not.toHaveClass(/edge-[new]/);
+  const width = (x, y) => cell(page, x, y).evaluate((el) => getComputedStyle(el, "::after").borderBottomWidth);
+  expect(await width(0, 0)).toBe("3px");
+  expect(await width(0, 2)).toBe("0px");                  // the same region below
+});
+
+test("cancelling while it makes one leaves a page that works", async ({ page }) => {
+  for (const before of ["solved", "no answer"]) {
+    await page.selectOption("#example", { label: before === "solved" ? "6 × 6, one star" : "No answer" });
+    await page.click("#load-example");
+    await solved(page);
+    await setSide(page, 12);
+    await setSide(page, 11);
+    await solved(page);
+    // Escape in the same breath, so the puzzle cannot be made first
+    await page.evaluate(() => {
+      document.querySelector("#make").click();
+      document.querySelector("#cancel").click();
+    });
+    await expect(page.locator("#status")).toHaveText("Cancelled.");
+    await expect(page.locator("#rating")).toHaveText("");
+    await expect(page.locator("#rate")).toBeHidden();
+    await expect(page.locator("#solve")).toBeEnabled();
+  }
+});
+
+test("a made puzzle gives the keyboard back its place", async ({ page }) => {
+  await page.locator("#make").focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#status")).toContainText("A new puzzle is on the board.");
+  await expect(page.locator("#make")).toBeFocused();
+});
+
 test("a size too large to make is refused in words", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
   await setSide(page, 16);
   await page.click("#make");
   await expect(page.locator("#status")).toContainText("from 4 × 4 to 12 × 12");
+  await expect(page.locator("#status")).toBeInViewport();
   await expect(page.locator("#solve")).toBeEnabled();
 });
 
@@ -122,7 +160,8 @@ test("a shared link and the command line text bring the puzzle back", async ({ p
   await expect(page.locator("#command"))
     .toHaveText(`python -m puzzlesolvers starbattle -g '${FOUR}' --stars 1`);
   await page.click("#copy-link");
-  const link = await page.evaluate((hash) => `./#${hash}`, `s=${FOUR}&k=1`);
+  const link = await page.evaluate(() => `./${location.hash}`);      // what Copy link wrote
+  expect(decodeURIComponent(link)).toBe(`./#s=${FOUR}&k=1`);
   await page.goto("about:blank");
   await open(page, link);
   await expect(page.locator('input[value="starbattle"]')).toBeChecked();

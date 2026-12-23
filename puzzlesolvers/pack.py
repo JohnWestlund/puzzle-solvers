@@ -116,6 +116,17 @@ def _make_starbattle(rng, size: int, stars: int) -> dict:
     return {"grid": starbattle.generate(rng, size, stars).to_text(), "stars": stars}
 
 
+def _identity(puzzle) -> str:
+    """What makes two levels the same puzzle: not their letters, the order of
+    their pieces or how the file happens to write them."""
+    plain = difficulty.orientation(puzzle, 0)
+    if isinstance(plain, Numberlink):
+        return repr((plain.to_text(), plain.fill))
+    if isinstance(plain, StarBattle):
+        return repr((plain.to_text(), plain.stars))
+    return repr((plain.to_text(), plain.rotate, plain.reflect, plain.use_all))
+
+
 def build(kind: str, sizes: Sequence[tuple[int, int]], count: int, seed: int,
           pairs: int | None = None, holes: int | None = None, pentominoes: bool = False,
           progress: Callable[[str], None] | None = None, stars: int | None = None) -> dict:
@@ -165,12 +176,12 @@ def build(kind: str, sizes: Sequence[tuple[int, int]], count: int, seed: int,
                     raise RuntimeError(str(error) if kind == "tiling" else f"{width}x{height}: {error}") from None
                 continue
             failed = 0
-            key = json.dumps(spec, sort_keys=True)
+            # Everything below is about the puzzle as a reader will rebuild it.
+            puzzle = load_puzzle(kind, spec)
+            key = _identity(puzzle)
             if key in seen:
                 continue
             seen.add(key)
-            # Everything below is about the puzzle as a reader will rebuild it.
-            puzzle = load_puzzle(kind, spec)
             solution = next(puzzle.solutions(1))
             levels.append({
                 "level": 0,
@@ -219,7 +230,8 @@ def verify(pack: dict) -> list[str]:
     valid, provably unique, different from the others and in order). Ratings
     are read, not recomputed. Needs only the standard library."""
     problems = []
-    unreadable = (ValueError, KeyError, TypeError, AttributeError, IndexError, RecursionError)
+    unreadable = (ValueError, KeyError, TypeError, AttributeError, IndexError, RecursionError,
+                  MemoryError)
     try:
         if pack["format"] != FORMAT or pack["version"] != VERSION:
             return ["not a level pack this version understands"]
@@ -236,16 +248,11 @@ def verify(pack: dict) -> list[str]:
             if level["level"] != number:
                 problems.append(f"level {number}: numbered {level['level']}")
             try:
-                key = json.dumps(level["puzzle"], sort_keys=True)
+                puzzle = load_puzzle(kind, level["puzzle"])
+                key = _identity(puzzle)
                 if key in seen:
                     problems.append(f"level {number}: the same puzzle as an earlier level")
                 seen.add(key)
-                puzzle = load_puzzle(kind, level["puzzle"])
-                if kind == "starbattle":        # renaming the regions changes nothing
-                    plain = (difficulty.orientation(puzzle, 0).to_text(), puzzle.stars)
-                    if plain in seen:
-                        problems.append(f"level {number}: an earlier level with other names")
-                    seen.add(plain)
                 if not _fits(puzzle, level["size"]):
                     problems.append(f"level {number}: the puzzle is not {level['size']}")
                 solution = load_solution(kind, level["solution"])

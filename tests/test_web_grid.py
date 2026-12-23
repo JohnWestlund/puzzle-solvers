@@ -85,6 +85,7 @@ def test_paste_reads_what_the_command_line_takes():
              "reflect": False},
         "python -m puzzlesolvers starbattle -g 'A,B.B,B' --stars 2 -m 2 --difficulty":
             {"type": "starbattle", "grid": "A,B.B,B", "stars": 2},
+        "starbattle -g A,B.B,B --stars=2": {"type": "starbattle", "grid": "A,B.B,B", "stars": 2},
         "starbattle -g A,B.B,B": {"type": "starbattle", "grid": "A,B.B,B", "stars": 1},
         "-g 'A,B.B,B' --stars 1": {"type": "starbattle", "grid": "A,B.B,B", "stars": 1},
         'tiling -b "2.2" -p "2.2" --reflect -c':

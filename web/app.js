@@ -319,10 +319,10 @@ function paintCell(x, y, answer, order) {
     parts.push(span("tag", value));
     if (seen) parts.push(span("star", "\u2605"));
     // a heavy line wherever the neighbour is in another region
-    el.style.boxShadow = [["inset 0 3px", x, y - 1], ["inset 0 -3px", x, y + 1],
-      ["inset 3px 0", x - 1, y], ["inset -3px 0", x + 1, y]]
-      .filter(([, nx, ny]) => cells[ny]?.[nx] !== undefined && cells[ny][nx] !== value)
-      .map(([at]) => `${at} 0 0 var(--fg)`).join(", ");
+    for (const [side, nx, ny] of [["n", x, y - 1], ["s", x, y + 1], ["w", x - 1, y], ["e", x + 1, y]]) {
+      const other = cells[ny]?.[nx];
+      if (other !== undefined && other !== value) classes += ` edge-${side}`;
+    }
   } else if (value !== OPEN) {
     classes += " hole";
     what = "hole";
@@ -1196,7 +1196,7 @@ function loadLink() {
       load({ type: "numberlink", grid: params.get("g"), fill: !params.has("nofill") });
     } else if (params.has("s")) {
       const stars = Number(params.get("k") ?? 1);
-      if (![1, 2, 3].includes(stars)) throw new Error("It asks for more than 3 stars.");
+      if (![1, 2, 3].includes(stars)) throw new Error("A Star Battle link takes 1, 2 or 3 stars.");
       load({ type: "starbattle", grid: params.get("s"), stars });
     } else if (params.has("b")) {
       load({
@@ -1513,8 +1513,17 @@ async function make() {
   busy = true;
   buttons();
   const id = serial + 1;
+  // any answer is put away first, as Solve does, so that Cancel means this
+  stopReplay();
+  gridEl.parentElement.classList.remove("refused");
+  state.answer = null;
+  drawGrid();
+  $("rating").textContent = "";
+  $("rate").hidden = true;
+  $("solution-text").hidden = true;
   showStatus("busy", "Making a puzzle… A large board can take a while; Cancel works at any time.");
   $("cancel").focus({ preventScroll: true });
+  $("status").scrollIntoView({ block: "nearest" });    // on a phone it is far below
   const reply = await ask({
     op: "generate", type: "starbattle", size: size_, stars: state.starbattle.stars,
     seed: crypto.getRandomValues(new Uint32Array(1))[0],
@@ -1525,11 +1534,13 @@ async function make() {
   buttons();
   if (!reply.ok) {
     showStatus("error", reply.error);
+    $("status").scrollIntoView({ block: "nearest" });
   } else {
     load({ type: "starbattle", grid: reply.grid, stars: state.starbattle.stars });
     state.answer = null;
     refresh();
     showStatus("", "A new puzzle is on the board. Press Solve to see its answer.");
+    bringGridIntoView();
     juice.click();
     announce("A new puzzle is on the board.");
   }
@@ -1548,6 +1559,8 @@ $("load-example").addEventListener("click", () => {
 
 $("use-text").addEventListener("click", () => {
   const typed = $("text").value;
+  // the board's own text before any piece is drawn: it is on the grid already
+  if (state.type === "tiling" && !drawnPieceTexts().length && typed === puzzleText()) return;
   try {
     let puzzle = parsePaste(typed);
     // bare grid text pasted on the Star Battle page is a region map

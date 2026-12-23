@@ -228,7 +228,7 @@ def test_star_battle_pack_options_and_forgeries():
     twin = copy.deepcopy(renamed["levels"][0])
     twin["puzzle"]["grid"] = twin["puzzle"]["grid"].lower()
     renamed["levels"][1] = dict(twin, level=2)
-    assert any("other names" in m for m in pack.verify(renamed))
+    assert any("same puzzle" in m for m in pack.verify(renamed))
     for wrong in ({"stars": 0}, {"pairs": 3}, {"holes": 1}, {"pentominoes": True}):
         with pytest.raises(ValueError):
             pack.build("starbattle", [(8, 8)], 1, 1, **wrong)
@@ -323,3 +323,31 @@ def test_rating_does_not_depend_on_how_the_pieces_are_drawn():
         rng.shuffle(redrawn)
         again = Tiling(puzzle.board, redrawn, rotate=True, reflect=True)
         assert difficulty.rate(again) == want
+
+
+def test_the_builder_never_repeats_a_puzzle_under_other_letters():
+    made = pack.build("numberlink", [(4, 4)], 40, 1, pairs=3)
+    shapes = [difficulty.orientation(pack.load_puzzle("numberlink", level["puzzle"]), 0).to_text()
+              for level in made["levels"]]
+    assert len(set(shapes)) == len(shapes) == 40
+    assert pack.verify(made) == []
+
+
+@pytest.mark.parametrize("kind,change", [
+    ("numberlink", lambda spec: {**spec, "grid": spec["grid"].lower()}),
+    ("numberlink", lambda spec: {**spec, "note": "x"}),
+    ("tiling", lambda spec: {**spec, "pieces": spec["pieces"][::-1]}),
+])
+def test_a_repeated_level_is_noticed_however_it_is_written(kind, change):
+    size = (4, 4) if kind == "numberlink" else (6, 4)
+    made = pack.build(kind, [size], 2, 1)
+    first, second = made["levels"]
+    second = {**first, "level": second["level"], "puzzle": change(first["puzzle"])}
+    forged = {**made, "levels": [first, second]}
+    assert any("same puzzle" in m for m in pack.verify(forged))
+
+
+def test_a_pack_claiming_endless_levels_is_reported_not_crashed():
+    made = pack.build("tiling", [(6, 4)], 1, 1)
+    made["count"] = 10**12
+    assert any("MemoryError" in m for m in pack.verify(made))

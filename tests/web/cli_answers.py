@@ -71,11 +71,18 @@ def starbattles(rng):
     made = [starbattle.generate(rng, size, 1) for size in (5, 6, 7, 8, 9) for _ in range(3)]
     made += [starbattle.generate(rng, size, 2) for size in (8, 9) for _ in range(2)]
     yield from made
-    for p in made[:12]:
+    for n, p in enumerate(made[:16]):
         labels = [list(row) for row in p.grid]
-        x, y = rng.randrange(p.width - 1), rng.randrange(p.width)
-        labels[y][x] = labels[y][x + 1]
-        yield StarBattle(labels, p.stars)
+        # squares pass to the next region: half of these until no answer is left
+        while True:
+            x, y = rng.randrange(p.width - 1), rng.randrange(p.width)
+            if labels[y][x] == labels[y][x + 1]:
+                continue
+            labels[y][x] = labels[y][x + 1]
+            changed = StarBattle(labels, p.stars)
+            if n % 2 or not changed.count(1):
+                break
+        yield changed
     for size in (4, 5):
         yield StarBattle([[chr(65 + y)] * size for y in range(size)], 1)
 

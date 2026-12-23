@@ -612,3 +612,14 @@ test("minus keeps the keyboard's place when it reaches one", async ({ page }) =>
   await page.keyboard.press("Enter");                        // a second press adds nothing back
   await expect(page.getByLabel("How many of piece a")).toHaveValue("1");
 });
+
+test("drawing the text of a board with no pieces yet is not an error", async ({ page }) => {
+  await open(page);
+  await page.check('input[name="type"][value="tiling"]');
+  await advanced(page);
+  await page.click("#use-text");
+  await expect(page.locator("#paste-error")).toHaveText("");
+  await page.fill("#text", "-b '2.2'");
+  await page.click("#use-text");
+  await expect(page.locator("#paste-error")).toContainText("needs pieces");
+});

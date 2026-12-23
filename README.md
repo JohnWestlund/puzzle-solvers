@@ -157,8 +157,9 @@ stars at 12x12; 4-core cloud machine, Python 3.13):
 
 Much larger is not practical: 16x16 with one star takes about a minute, and
 14x14 with three stars may run far longer than that. Above 12x12 (one star) or
-10x10 (more) the generator makes region sizes uneven, which keeps it fast and
-makes those puzzles somewhat easier than even regions would.
+10x10 (more) the generator makes region sizes uneven. That keeps it fast but
+costs quality: with one star, a 13x13 or 14x14 board has on average about four
+one-square regions, each a star given away (a 12x12 has one or two).
 
 Apart from the 1x1 board, one star needs at least 4x4, two stars 8x8 and three
 stars 12x12.

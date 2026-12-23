@@ -559,3 +559,17 @@ test("taking a square off a piece that makes the puzzle ready sounds ready", asy
   await expect(page.locator("#solve.lit")).toHaveCount(1);
   await expect.poll(() => sounds(page)).toEqual(["tick", "note", "note"]);
 });
+
+test("painting a region ticks, and the last region clicks into place", async ({ page }) => {
+  await page.check('input[name="type"][value="starbattle"]');
+  await setSize(page, 2, 2);
+  await forget(page);
+  await page.getByRole("button", { name: "New region" }).click();
+  await page.locator('.cell[data-x="1"][data-y="0"]').click();
+  await expect.poll(() => sounds(page)).toContain("click");
+  await expect(page.locator("#solve.lit")).toHaveCount(1);
+  await forget(page);
+  await page.locator('.cell[data-x="1"][data-y="1"]').click();
+  await expect.poll(() => sounds(page)).toContain("tick");
+  expect(await sounds(page)).not.toContain("click");
+});
