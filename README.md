@@ -144,7 +144,8 @@ solution exists moves one of its squares into a neighbouring region.
 
 STAR_TABLE
 
-A one-star board needs at least 4x4, two stars 8x8 and three stars 12x12.
+Apart from the 1x1 board, one star needs at least 4x4, two stars 8x8 and three
+stars 12x12.
 
 ## How the solvers work
 

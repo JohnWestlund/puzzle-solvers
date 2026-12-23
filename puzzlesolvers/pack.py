@@ -241,6 +241,11 @@ def verify(pack: dict) -> list[str]:
                     problems.append(f"level {number}: the same puzzle as an earlier level")
                 seen.add(key)
                 puzzle = load_puzzle(kind, level["puzzle"])
+                if kind == "starbattle":        # renaming the regions changes nothing
+                    plain = (difficulty.orientation(puzzle, 0).to_text(), puzzle.stars)
+                    if plain in seen:
+                        problems.append(f"level {number}: an earlier level with other names")
+                    seen.add(plain)
                 if not _fits(puzzle, level["size"]):
                     problems.append(f"level {number}: the puzzle is not {level['size']}")
                 solution = load_solution(kind, level["solution"])

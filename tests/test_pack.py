@@ -214,6 +214,7 @@ def test_star_battle_pack_options_and_forgeries():
     assert [level["puzzle"]["stars"] for level in two["levels"]] == [2, 2]
     for change in (lambda x: x["puzzle"].update(stars=1),
                    lambda x: x["puzzle"].update(stars="2"),
+                   lambda x: x["puzzle"].update(stars=True),
                    lambda x: x["puzzle"].pop("stars"),
                    lambda x: x["puzzle"].update(grid="A,-1.B,B"),
                    lambda x: x["solution"].pop(),
@@ -223,6 +224,11 @@ def test_star_battle_pack_options_and_forgeries():
         forged = copy.deepcopy(two)
         change(forged["levels"][0])
         assert pack.verify(forged)
+    renamed = copy.deepcopy(two)
+    twin = copy.deepcopy(renamed["levels"][0])
+    twin["puzzle"]["grid"] = twin["puzzle"]["grid"].lower()
+    renamed["levels"][1] = dict(twin, level=2)
+    assert any("other names" in m for m in pack.verify(renamed))
     for wrong in ({"stars": 0}, {"pairs": 3}, {"holes": 1}, {"pentominoes": True}):
         with pytest.raises(ValueError):
             pack.build("starbattle", [(8, 8)], 1, 1, **wrong)

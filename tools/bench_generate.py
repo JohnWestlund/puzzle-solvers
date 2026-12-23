@@ -27,7 +27,7 @@ def main(argv=None) -> int:
     ap.add_argument("--stars", type=int, help="time Star Battle with this many stars a row")
     ap.add_argument("-v", "--verbose", action="store_true")
     args = ap.parse_args(argv)
-    if args.stars:
+    if args.stars is not None:
         return star_battle(args)
     if args.no_sat:
         numberlink_sat._Solver = None

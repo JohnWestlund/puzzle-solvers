@@ -38,6 +38,14 @@ def _label(i: int) -> str:
     return letters[i] if i < len(letters) else f"r{i}"
 
 
+def _writable(label: str) -> bool:
+    """Whether grid text can carry this label and give it back."""
+    try:
+        return gridfmt.parse(label) == [[label]]
+    except ValueError:
+        return False
+
+
 def _blocks(width: int, height: int) -> list[list[Cell]]:
     """The 2 x 2 blocks, cut to fit a grid one square wide or high."""
     return [[(x, y) for y in (by, by + 1) for x in (bx, bx + 1) if x < width and y < height]
@@ -75,8 +83,11 @@ class StarBattle:
             raise ValueError("rows of different lengths")
         if not all(isinstance(label, str) for row in grid for label in row):
             raise ValueError("every square needs a region label: no open squares or walls")
-        if not isinstance(stars, int) or stars < 1:
+        if type(stars) is not int or stars < 1:
             raise ValueError("stars must be 1 or more")
+        for label in {label for row in grid for label in row}:
+            if not _writable(label):
+                raise ValueError(f"the region label {label[:20]!r} cannot be written in grid text")
         self.grid = [list(row) for row in grid]
         self.stars = stars
         self.height, self.width = len(grid), len(grid[0])

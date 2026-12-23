@@ -86,8 +86,9 @@ def test_search_agrees_with_brute_force_two_stars():
     agree(puzzles((8, 9), 2, 40, seed=2))
 
 
-def test_clauses_deduction_and_search_agree():
-    for puzzle in puzzles((4, 5, 6), 1, 40, seed=3):
+@pytest.mark.parametrize("sizes, stars, each", [((4, 5, 6), 1, 40), ((8, 9), 2, 8)])
+def test_clauses_deduction_and_search_agree(sizes, stars, each):
+    for puzzle in puzzles(sizes, stars, each, seed=3):
         expected = sorted(puzzle.placement_vars(s) for s in puzzle.solutions(20))
         if len(expected) == 20:
             continue
@@ -118,6 +119,42 @@ def test_bad_puzzles_are_refused():
             StarBattle.from_text(text, stars)
     with pytest.raises(ValueError):
         StarBattle([["A", "A"], ["B"]])
+
+
+def test_check_judges_every_rule_by_itself():
+    rows = [[f"r{y}"] * 6 for y in range(6)]            # region i is row i
+    by_rows = StarBattle(rows)
+    # right in every row and region, nothing touching, but one column twice
+    problems = by_rows.check([(0, 0), (2, 1), (4, 2), (0, 3), (3, 4), (5, 5)])
+    assert problems and all("column" in p for p in problems)
+    # every way to place stars by rows and columns: only the regions are left
+    puzzle = starbattle.generate(random.Random(2), 6)
+    answer = sorted(puzzle.solve())
+    placements = starbattle._matrix(6, 6, 1, []).solutions()
+    wrong = 0
+    for rows_chosen in placements:
+        stars = sorted((r % 6, r // 6) for r in rows_chosen)
+        problems = puzzle.check(stars)
+        assert (problems == []) == (stars == answer)
+        assert all("region" in p for p in problems)
+        wrong += stars != answer
+    assert wrong > 50
+    # touching, in each of the four directions
+    board = StarBattle([["r0"] * 4 for _ in range(4)])
+    for other in ((2, 1), (1, 2), (2, 2), (0, 2)):
+        assert any("touch" in p for p in board.check([(1, 1), other])), other
+        assert any("touch" in p for p in board.check([other, (1, 1)])), other
+    assert not any("touch" in p for p in board.check([(1, 1), (3, 1), (1, 3), (3, 3)]))
+
+
+def test_labels_and_star_counts_must_survive_writing_down():
+    for label in ("1", "-2", "a,b", "a.b", " a", "", "9" * 30):
+        with pytest.raises(ValueError):
+            StarBattle([[label]])
+    with pytest.raises(ValueError):
+        StarBattle([["A"]], True)
+    with pytest.raises(ValueError, match="too many"):
+        StarBattle.from_text("100000000000")
 
 
 def test_check_says_what_is_wrong():

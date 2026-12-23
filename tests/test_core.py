@@ -53,3 +53,11 @@ def test_rating_score_rises_with_guessing():
     easy = Rating(True, True, nodes=10, guesses=0, max_guess_depth=0, size=9)
     hard = Rating(True, True, nodes=10, guesses=4, max_guess_depth=3, size=9)
     assert hard.score > easy.score
+
+
+def test_grid_text_cannot_ask_for_all_memory():
+    for text in ("100000000000", "-100000000000", "600000,600000", ".".join(["600000", "600000"]),
+                 "2000." + ".".join(["1"] * 1000)):
+        with pytest.raises(ValueError, match="too many"):
+            gridfmt.parse(text)
+    assert len(gridfmt.parse("1000000")[0]) == 1_000_000

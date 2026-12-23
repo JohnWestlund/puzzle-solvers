@@ -19,6 +19,8 @@ import re
 OPEN = True
 WALL = False
 _INT = re.compile(r"^[+-]?\d+$")
+#: Far beyond anything solvable; stops a few characters asking for all memory.
+MAX_CELLS = 1_000_000
 
 Cell = tuple  # (x, y): x is the column, y the row, (0, 0) top left
 
@@ -29,6 +31,7 @@ def parse(text: str) -> list[list]:
     if not text:
         raise ValueError("empty grid text")
     rows: list[list] = []
+    cells = 0
     for raw in text.split("."):
         row: list = []
         for token in raw.split(","):
@@ -37,14 +40,21 @@ def parse(text: str) -> list[list]:
                 continue
             if _INT.match(token):
                 n = int(token)
+                if len(row) + abs(n) > MAX_CELLS:       # before making the list
+                    raise ValueError("grid text describes too many cells")
                 row.extend([OPEN] * n if n > 0 else [WALL] * max(1, -n))
             else:
                 row.append(token)
         if row:
             rows.append(row)
+            cells += len(row)
+            if cells > MAX_CELLS:
+                raise ValueError("grid text describes too many cells")
     if not rows:
         raise ValueError("grid text has no cells")
     width = max(len(r) for r in rows)
+    if width * len(rows) > MAX_CELLS:                   # short rows are padded
+        raise ValueError("grid text describes too many cells")
     for r in rows:
         r.extend([WALL] * (width - len(r)))
     return rows
