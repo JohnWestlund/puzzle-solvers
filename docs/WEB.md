@@ -74,7 +74,9 @@ needs to:
 The two HTML pages travel inside `sw.js`: the host's copies serve only a first
 visit, and whatever it adds to them or however it cuts them short is not stored.
 Stored pages are therefore served without the host's headers; the policy written
-inside the page still applies.
+inside the page still applies. If the stored files are ever lost (cleared data,
+another app on the same site emptying every store), everything comes from the
+network again and the next visit refills them.
 
 Nothing was published or deployed while making this.
 
@@ -199,6 +201,15 @@ Numberlink, or 576 (24x24) for tiling. It works the difficulty out by itself up
 to 144 open squares (Numberlink), 100 (Star Battle) or 48 (tiling), and on
 request above that.
 Cancel always works, because it ends the worker and starts a new one.
+
+**On a slow processor.** Chromium capped to a quarter of one core of the same
+machine (a stand-in for a modest phone; not a measurement of one): the page is
+ready in 19 s; Numberlink with an answer solves within 1.4 s up to 12x12 and in
+4 to 9 s at 14x14 (three puzzles each); the difficulty, rating included, takes up
+to 10 s at 12x12 and about 70 s at 14x14, where it is only worked out on
+request. "Make one for me", five tries each: 8x8 one star, median 0.7 s; 12x12
+one star, median 9 s and worst 20 s; 10x10 two stars, 1.6 and 6 s. The limits
+above were left as they are.
 
 ## Download size and first load
 

@@ -240,3 +240,68 @@ test("a release still being stored keeps its store when the one before takes ove
     server.close();
   }
 });
+
+test("a lost store is filled again, and its pages never dress another release", async ({ context }) => {
+  test.setTimeout(180_000);
+  let moved = false;                          // has the host new pages and scripts?
+  let down = false;
+  const server = createServer((request, response) => {
+    if (down) return request.socket.destroy();
+    const path = new URL(request.url, "http://x").pathname.slice(1) || "index.html";
+    let body;
+    try {
+      body = readFileSync(join(folder, path));
+    } catch {
+      return response.writeHead(404).end();
+    }
+    if (moved && path.endsWith(".html")) body = nextPage(body);
+    // A release that can never be stored: app.js is not what its sw.js says.
+    if (moved && path === "sw.js") body = released(body);
+    if (moved && path === "app.js") body = Buffer.concat([body, Buffer.from("\n// 2\n")]);
+    response.writeHead(200, {
+      "Content-Type": TYPES[extname(path)] ?? "application/octet-stream",
+      "Cache-Control": "no-cache",
+    }).end(body);
+  });
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  const site = `http://127.0.0.1:${server.address().port}/`;
+  const empty = (page) => page.evaluate(async () => {
+    for (const name of await caches.keys()) await caches.delete(name);
+  });
+  const stored = (page) => page.evaluate(async () => {
+    let files = 0;
+    for (const name of await caches.keys()) files += (await (await caches.open(name)).keys()).length;
+    return files;
+  });
+  try {
+    const first = await context.newPage();
+    await first.goto(site);
+    await expect(first.locator("#engine")).toContainText("works offline", { timeout: 60_000 });
+    const all = await stored(first);
+    await empty(first);                       // "clear data", or another app
+    await first.close();
+    const again = await context.newPage();
+    await again.goto(site);                   // from the host, and fills the store
+    await expect.poll(() => stored(again), { timeout: 60_000 }).toBe(all);
+    await again.close();
+    down = true;
+    const offline = await context.newPage();
+    await offline.goto(site);
+    await expect(offline.locator("#solve")).toBeEnabled({ timeout: 60_000 });
+    down = false;
+
+    await empty(offline);
+    await offline.close();
+    moved = true;
+    for (let visit = 0; visit < 3; visit += 1) {
+      const page = await context.newPage();
+      await page.goto(site);
+      await expect(page.locator("h1")).toHaveText("Puzzle solver 2");
+      await page.waitForTimeout(3000);        // time for any refill to give up
+      await page.close();
+    }
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+});

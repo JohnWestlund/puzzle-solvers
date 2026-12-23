@@ -21,21 +21,37 @@ async function store(cache, file, integrity) {
     response.redirected ? new Response(response.body, response) : response);
 }
 
-self.addEventListener("install", (event) => {
-  event.waitUntil((async () => {
-    const existed = await caches.has(CACHE);
-    const cache = await caches.open(CACHE);
-    const results = await Promise.allSettled(
-      Object.entries(FILES).map(([file, integrity]) => store(cache, file, integrity)));
-    const failed = results.find((result) => result.status === "rejected");
-    if (!failed) return;
-    // The last release stays in charge, and this is tried again on a later
-    // visit. A store this attempt made is not left half filled.
-    if (!existed) await caches.delete(CACHE);
-    console.warn("The page could not be stored for offline use:", failed.reason);
-    throw failed.reason;
-  })());
-});
+// Fills this release's store, all of it or (if the store was not there) none.
+async function fill() {
+  const existed = await caches.has(CACHE);
+  const cache = await caches.open(CACHE);
+  const results = await Promise.allSettled(
+    Object.entries(FILES).map(([file, integrity]) => store(cache, file, integrity)));
+  const failed = results.find((result) => result.status === "rejected");
+  if (!failed) return;
+  // The last release stays in charge, and this is tried again on a later visit.
+  // A store this attempt made is not left half filled.
+  if (!existed) await caches.delete(CACHE);
+  console.warn("The page could not be stored for offline use:", failed.reason);
+  throw failed.reason;
+}
+
+// The store, only when nothing is missing from it. It can go from under a
+// working page (a browser's "clear data", another app on the site that empties
+// every store), and opening it then would make an empty one.
+async function complete() {
+  if (!await caches.has(CACHE)) return null;
+  const cache = await caches.open(CACHE);
+  return (await cache.keys()).length >= Object.keys(FILES).length ? cache : null;
+}
+
+let refilling = null;
+function refill() {
+  refilling ??= fill().catch(() => {}).finally(() => { refilling = null; });
+  return refilling;
+}
+
+self.addEventListener("install", (event) => event.waitUntil(fill()));
 
 self.addEventListener("activate", (event) => {
   event.waitUntil((async () => {
@@ -49,23 +65,27 @@ self.addEventListener("activate", (event) => {
   })());
 });
 
-// Pages and files of this version come from here; anything else from the network.
+// Pages and files of this release come from here, both or neither: with anything
+// missing, everything comes from the network, and the store is filled again.
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   const url = new URL(request.url);
   if (request.method !== "GET" || url.origin !== location.origin) return;
-  event.respondWith((async () => {
+  const answer = (async () => {
+    const cache = await complete();
+    if (!cache) {
+      return { response: await fetch(request), lost: request.mode === "navigate" };
+    }
     const folder = new URL(self.registration.scope).pathname;
     const name = url.pathname.startsWith(folder) ? url.pathname.slice(folder.length) : null;
-    // Only with the files still stored: were they gone, the files would come from
-    // the network, and the pages have to come from the same release.
-    if (name !== null && Object.hasOwn(PAGES, name) && await caches.has(CACHE)) {
-      return new Response(PAGES[name], {
+    if (name !== null && Object.hasOwn(PAGES, name)) {
+      return { response: new Response(PAGES[name], {
         headers: { "Content-Type": "text/html; charset=utf-8" },
-      });
+      }) };
     }
-    const cache = await caches.open(CACHE);
     const stored = await cache.match(request, { ignoreSearch: true, ignoreVary: true });
-    return stored ?? fetch(request);
-  })());
+    return { response: stored ?? await fetch(request) };
+  })();
+  event.respondWith(answer.then(({ response }) => response));
+  event.waitUntil(answer.then(({ lost }) => (lost ? refill() : null), () => {}));
 });
