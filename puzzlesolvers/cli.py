@@ -105,7 +105,7 @@ def numberlink_main(argv: list[str] | None = None, prog: str | None = None) -> i
         print(puzzle.render(sol, color=args.color))
         print()
     if n == 0:
-        print("No solution.")
+        print(f"No solution. {puzzle.why_unsolvable()}".rstrip())
     if args.verbose or args.generate:
         if puzzle.open_cells <= LARGE:
             _print_rating(puzzle.rate())

@@ -102,6 +102,9 @@ test("says when there is no solution, and why if it can", async ({ page }) => {
   await solve(page);
   expect(await kind(page)).toBe("none");
   await expect(page.locator("#status")).toContainText("No solution. Colour the squares");
+  await paste(page, "A,8,B.10.10.10.10.10.10.10.10.B,8,A");   // two pairs, corner to corner
+  await solve(page);
+  await expect(page.locator("#status")).toContainText("the A path and the B path would have to cross");
   await paste(page, "-b '4.4' -p '3.-1,1' '3.-1,1' --rotate");
   await solve(page);
   expect(await kind(page)).toBe("none");

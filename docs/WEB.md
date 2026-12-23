@@ -152,7 +152,7 @@ cloud machine, built-in solver, giving up after 60 s. Times are median / worst.
 | Numberlink 16x16 (10) | 9.4 / 14.5 s | over 60 s |
 | Numberlink 18x18 (5) | 7.9 / 21 s | over 60 s |
 | **Numberlink 20x20 (5)** | **3 of 5 over 60 s** | over 60 s |
-| 8x8, two paths that must cross (1) | 9.4 s | no answer |
+| 8x8, two paths that must cross, walled in (1) | 7.9 s | no answer |
 | **10x10 and 12x12 of that kind** | **over 60 s** | no answer |
 | Tiling 8x8, 10x10 tetrominoes (5 each) | 0.1 / 0.1 s | up to 29 s |
 | Tiling 14x14 (5) | 0.1 / 0.2 s | over 60 s |
@@ -164,9 +164,12 @@ So, on this machine:
 
 - **A Numberlink puzzle with an answer is comfortable up to 18x18** and usually
   too much at 20x20. A phone will be several times slower; none was measured.
-- **A puzzle with no answer is the hard case**, even when small. Where a
-  checkerboard count proves it at once the page says so; otherwise 10x10 can
-  already take many minutes. After 10 seconds the page says why it may be long.
+- **A puzzle with no answer is the hard case**, even when small. Where a check
+  that needs no search proves it (a checkerboard count, or two pairs whose ends
+  take turns around the edge of the grid) the page says so at once; otherwise
+  10x10 can already take many minutes. After 10 seconds the page says why it may
+  be long. The two crossing paths timed above are walled in, away from the edge,
+  so that the check does not see them.
 - **Tiling depends on the pieces more than the size.** Generated boards solve in
   seconds up to the page's largest. A board with no tiling can take far longer;
   that was not measured.

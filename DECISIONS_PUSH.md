@@ -262,3 +262,12 @@ judgement calls.
   solved: it shortens what must be trusted (the solver is not) but is no second
   opinion on the model. The second opinion is the plain search, which the tests
   compare with on small grids.
+
+## Crossing pairs on the edge (on its own branch)
+
+- **What:** both backends answer "no solution" at once, with the reason, when
+  two pairs' ends take turns around the edge of the grid. Ends inside the grid,
+  and edges made by walls, are left to the search.
+- **Why:** two pairs at opposite corners of an empty 10x10 ran both backends
+  past 30 seconds, and anyone can draw that.
+- **Undo:** do not merge `claude/zealous-edison-0mep5g`, or revert its commit.

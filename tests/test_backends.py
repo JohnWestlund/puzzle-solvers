@@ -102,9 +102,10 @@ def test_sat_budget_is_cumulative_and_not_overshot():
 @needs_sat
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX signals")
 def test_ctrl_c_during_sat_is_a_keyboard_interrupt():
-    # Two paths that would have to cross: hopeless, and slow for SAT to prove.
-    # The signal has to come from outside: the solver holds Python's lock.
+    # Two paths that would have to cross: hopeless, and slow for SAT to prove
+    # once the check that sees it at once is off. The signal has to come from outside: the solver holds Python's lock.
     code = ("from puzzlesolvers import Numberlink\n"
+            "Numberlink.rim_crossing = lambda self: None\n"
             "p = Numberlink(16, 16, {'A': ((0, 0), (15, 15)), 'B': ((15, 0), (0, 15))})\n"
             "print('solving', flush=True)\n"
             "try:\n"

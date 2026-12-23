@@ -116,8 +116,10 @@ def test_builtin_backend_on_generated_large_puzzles():
         assert [solution] == list(puzzle.solutions(2, backend="sat"))
 
 
-def test_builtin_backend_budget():
+def test_builtin_backend_budget(monkeypatch):
     # the two paths would have to cross: no answer, and many conflicts to see that
+    # once the check that sees it at once is off
+    monkeypatch.setattr(Numberlink, "rim_crossing", lambda self: None)
     puzzle = Numberlink.from_text("A,6,B.8.8.8.8.8.8.B,6,A")
     stats = SearchStats(max_nodes=200)
     with pytest.raises(SearchBudgetExceeded):

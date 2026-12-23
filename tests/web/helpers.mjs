@@ -62,6 +62,11 @@ export async function setSize(page, width, height) {
   }
 }
 
-/** Two paths that would have to cross: no answer, and very long to prove it. */
-export const hard = (side) =>
-  [`A,${side - 2},B`, ...Array(side - 2).fill(String(side)), `B,${side - 2},A`].join(".");
+// Two paths that would have to cross, in a side x side square inside a ring of
+// walls. No end is on the edge of the grid, so only search can tell, and it
+// takes a very long time.
+export const hard = (side) => {
+  const wall = `-${side + 2}`;
+  const rows = [`A,${side - 2},B`, ...Array(side - 2).fill(String(side)), `B,${side - 2},A`];
+  return "\\" + [wall, ...rows.map((row) => `-1,${row},-1`), wall].join(".");
+};

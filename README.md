@@ -183,7 +183,12 @@ the standard library. `sat` needs the optional python-sat package
 (`pip install '.[sat]'`) and is far faster on large grids. The default,
 `auto`, takes `sat` when it is installed; choose with `backend=` or
 `--backend`. `python tools/crosscheck.py` compares the two on random puzzles.
-Before either starts, a checkerboard count rejects puzzles that cannot work.
+Before either starts, two checks that need no search reject some puzzles that
+cannot work, and `why_unsolvable()` says which in words: a checkerboard count,
+and two pairs whose ends take turns around the edge of the grid (their paths
+would have to cross). The second matters because search can be very slow to see
+it: two pairs at opposite corners of an empty 10x10 ran both backends past 30
+seconds.
 
 The SAT model has a variable per edge between cells and per (cell, label), and
 forbids closed loops as the solver proposes them.
