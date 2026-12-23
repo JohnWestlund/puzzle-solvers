@@ -10,6 +10,7 @@ library only (Python 3.10+), with a shared core:
 | `puzzlesolvers.exact_cover` | Algorithm X with column capacities (the engine behind tiling, and Sudoku-style puzzles) |
 | `puzzlesolvers.tiling` | Polyomino tiling (was `tangram.py`): holes, piece counts, rotation and mirroring |
 | `puzzlesolvers.numberlink` | Numberlink / Flow paths (was `connections.py`) |
+| `puzzlesolvers.starbattle` | Star Battle: stars in every row, column and region, none touching |
 | `puzzlesolvers.pack` | Level packs: unique puzzles, easiest first, each with a proof |
 | `puzzlesolvers.certify`, `rup` | Make and check proofs that a solution is the only one |
 | `puzzlesolvers.difficulty` | A difficulty score that holds up on large grids |
@@ -59,6 +60,9 @@ python -m puzzlesolvers numberlink --generate 7x7 --pairs 7 --seed 3
 python -m puzzlesolvers tiling -b '4.4' -p '2.2' '2.2'
 python -m puzzlesolvers tiling -b '6.6.6' -p ... --rotate --reflect
 python -m puzzlesolvers tiling --generate 8x6 --holes 4 --unique --seed 1
+python -m puzzlesolvers starbattle --generate 8x8 --seed 1
+python -m puzzlesolvers starbattle --generate 10x10 --stars 2 --seed 1
+python -m puzzlesolvers starbattle -g 'A,A,A,A.B,B,B,A.C,C,D,D.C,C,D,D'
 ```
 
 `connections.py` and `tangram.py` still work with their old options and call
@@ -69,6 +73,7 @@ the new code.
 ```
 python -m puzzlesolvers pack numberlink --sizes 8x8 10x10 12x12 --count 10 --seed 1 -o pack.json
 python -m puzzlesolvers pack tiling --sizes 6x6 8x8 --count 10 --seed 1 -o tiles.json
+python -m puzzlesolvers pack starbattle --sizes 6x6 8x8 --count 10 --seed 1 -o stars.json
 python -m puzzlesolvers check-pack pack.json
 ```
 
@@ -103,6 +108,43 @@ Unique puzzles up to 14x14 take seconds or less with python-sat (seeds 0-49,
 
 `python tools/bench_generate.py` repeats the measurement. Without python-sat
 unique puzzles stop at 100 cells.
+
+## Star Battle
+
+Put `--stars` stars (1 unless you say otherwise) in every row, column and
+region of a square grid, with no two touching, not even at a corner. A puzzle
+is grid text whose labels name the regions, one for every square; a solution is
+a list of `(x, y)` cells.
+
+```python
+import random
+from puzzlesolvers import StarBattle, starbattle
+
+p = StarBattle.from_text("A,A,A,A.B,B,B,A.C,C,D,D.C,C,D,D")
+p.solve()                                  # [(2, 0), (0, 1), (3, 2), (1, 3)]
+made = starbattle.generate(random.Random(1), 10, stars=2)   # one solution
+```
+
+It is here because it asks the least of a player's program to get started and
+rewards the most after that. The input is a small grid of letters. A plain
+search is about twenty lines and handles small boards. Each better idea then
+pays off where you can see it: count the stars each row, column and region
+still needs; treat each 2 x 2 block as holding at most one; notice that n
+regions lying inside n rows use up those rows. `check()` judges any program's
+answer and says what is wrong with it.
+
+It also fits the exact cover engine with no new search code: a star is a row of
+the matrix, rows, columns and regions are columns that need `--stars` covers,
+and "no two stars touch" is one capacity-1 column per 2 x 2 block.
+
+Generated puzzles have connected regions and exactly one solution. The
+generator places the stars first, grows regions around them, and while a second
+solution exists moves one of its squares into a neighbouring region.
+`tools/bench_generate.py --stars 1 --sizes 8 10 12` times it.
+
+STAR_TABLE
+
+A one-star board needs at least 4x4, two stars 8x8 and three stars 12x12.
 
 ## How the solvers work
 

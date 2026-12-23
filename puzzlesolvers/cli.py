@@ -6,7 +6,7 @@ Examples
   python -m puzzlesolvers tiling -b '4.4' -p '2.2' '2.2'
   python -m puzzlesolvers tiling --generate 8x6 --holes 4 --unique --seed 1
   python -m puzzlesolvers starbattle --generate 8x8 --seed 1
-  python -m puzzlesolvers starbattle -g 'A,A,B,B.A,C,B,B.C,C,C,B.D,D,C,B'
+  python -m puzzlesolvers starbattle -g 'A,A,A,A.B,B,B,A.C,C,D,D.C,C,D,D'
   python -m puzzlesolvers pack numberlink --sizes 8x8 10x10 --count 5 --seed 1 -o pack.json
   python -m puzzlesolvers check-pack pack.json
 
