@@ -82,8 +82,9 @@ docker run --rm --network none --ipc=host -v "$PWD/../..":/work -w /work/tests/w
 
 By default the page uses `puzzlesolvers/cdcl.py`, a small SAT solver in pure
 Python. `python tools/build_web.py --engine python-sat` ships python-sat's much
-faster one instead. **Read [BLOCKING_QUESTIONS_PUSH.md](../BLOCKING_QUESTIONS_PUSH.md)
-before publishing that build**: it contains Lingeling, whose licence does not
+faster one instead, but the decision is to publish with the built-in one.
+**Read [BLOCKING_QUESTIONS_PUSH.md](../BLOCKING_QUESTIONS_PUSH.md) before
+publishing the python-sat build**: it contains Lingeling, whose licence does not
 allow this use.
 
 The page gives the same answers as

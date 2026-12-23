@@ -53,19 +53,19 @@ tests for the serious ones; the fixes were not reviewed a second time.
   - If the same website already has a service worker on a parent path, "works
     offline" might show a moment early (from reading the code; not reproduced).
 
+## Decided
+
+The page stays with the built-in solver (2026-12-23); see
+[BLOCKING_QUESTIONS_PUSH.md](BLOCKING_QUESTIONS_PUSH.md).
+
 ## Open questions, with recommended answers
 
-1. **Which solver should the published page use?** See
-   [BLOCKING_QUESTIONS_PUSH.md](BLOCKING_QUESTIONS_PUSH.md). Recommended: let a
-   session build python-sat for Pyodide without Lingeling (a new build
-   dependency, so it needs your yes). Until then the built-in solver is in
-   place and publishable.
-2. **Which puzzle type next?** Recommended: Star Battle. The input is tiny, the
+1. **Which puzzle type next?** Recommended: Star Battle. The input is tiny, the
    counting over rows, columns and regions gives a player's code real
    deductions to find, and it should fit the exact cover engine's column
    capacities. I have not designed it; whether the no-touching rule fits the
    engine is the first thing to check.
-3. **Is the difficulty score good enough for levels?** Recommended: use it to
+2. **Is the difficulty score good enough for levels?** Recommended: use it to
    order packs now, and record how long testers take on one pack before
    relying on it.
 
@@ -76,18 +76,15 @@ Project: puzzle-solvers. This repository is public. Base push/web-frontend.
 Work on push/next. Read HANDOFF_PUSH.md, DECISIONS_PUSH.md and docs/WEB.md
 first, and run the tests to record the baseline.
 
-1. [Only if you approve Emscripten as a build dependency] Build python-sat for
-   Pyodide without Lingeling, pinned and checksummed, make it the page's
-   solver, and include its licence texts. Re-run the browser tests and the
-   size and time measurements, and update docs/WEB.md.
-2. Give the built-in solver a proof for a common hopeless case: two pairs whose
+1. Give the built-in solver a proof for a common hopeless case: two pairs whose
    four ends lie on the rim of the grid and alternate around it can never be
    joined. Say so in words on the page and cross-check it against the search.
-3. Fix the missing backslash in `tiling --generate` output, with a test that
+2. Fix the missing backslash in `tiling --generate` output, with a test that
    pastes the printed line back into the command line.
-4. Add Star Battle on the exact cover engine: solve, count, check, generate
+3. Add Star Battle on the exact cover engine: solve, count, check, generate
    unique puzzles from a seed, and add it to level packs.
 
+The page stays with the built-in solver; don't change that.
 Keep the licence as it is. Mention no other project of mine. Don't publish or
 deploy. End by pushing an updated HANDOFF_PUSH.md and a summary of five lines.
 ```

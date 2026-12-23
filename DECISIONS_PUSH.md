@@ -111,7 +111,8 @@ Each entry: what, why, how to undo.
   `python tools/build_web.py --engine python-sat` builds the other way.
 - **Why:** the WebAssembly python-sat wheel has Lingeling compiled in, whose
   licence does not permit putting it on a website. See
-  BLOCKING_QUESTIONS_PUSH.md.
+  BLOCKING_QUESTIONS_PUSH.md. The owner confirmed on 2026-12-23 that the page
+  stays with the built-in solver.
 - **Cost:** much slower on large or hopeless puzzles; difficulty numbers are
   close to, but not the same as, the command line's with python-sat (the page
   matches `--backend builtin`).
