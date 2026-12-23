@@ -78,6 +78,23 @@ const replayOf = (page, what) => page.evaluate((what) => new Promise((done) => {
   step();
 }), what);
 
+/** Solve with the page's clock stopped, then run the replay frame by frame: a
+ *  busy machine then cannot bunch the frames up and change what is measured. */
+async function replayByHand(page, what) {
+  await page.clock.install({ time: 0 });
+  await page.clock.pauseAt(60_000);
+  await forget(page);
+  await page.click("#solve");
+  await expect(page.locator("#show-all")).toBeVisible();
+  const watching = replayOf(page, what);
+  return {
+    async run() {
+      await page.clock.runFor(6000);   // past the limit, to measure an overrun
+      return watching;
+    },
+  };
+}
+
 const gridHtml = (page) => page.locator("#grid").innerHTML();
 const onPath = (page) => page.locator('#grid .cell[aria-label*="on path"]').count();
 
@@ -88,14 +105,11 @@ test.beforeEach(async ({ page }) => {
 
 test("a Numberlink answer arrives one path at a time, with a click for each", async ({ page }) => {
   await load(page, "numberlink", "5 × 5, one answer");
-  await forget(page);
-  const watching = replayOf(page, "arms");
-  await page.click("#solve");
-  await expect(page.locator("#show-all")).toBeVisible();
+  const replay = await replayByHand(page, "arms");
   await expect(page.locator("#status")).toContainText("Solved in");
   await expect(page.locator("#solution-text")).toBeHidden();
   const all = await onPath(page);        // named from the start, for screen readers
-  const { frames } = await watching;
+  const { frames } = await replay.run();
   await finished(page);
   await expect(page.locator("#solution-text")).toBeVisible();
   expect(await onPath(page)).toBe(all);
@@ -129,21 +143,15 @@ test("a tiling answer places one whole piece at a time, in letter order", async 
 
 test("a big puzzle replays within 4 seconds, with clicks spaced out", async ({ page }) => {
   await load(page, "numberlink", "12 × 12");
-  await forget(page);
-  const watching = replayOf(page, "paths");
-  await page.click("#solve");
-  const { ms } = await watching;
-  expect(ms).toBeLessThan(4300);                  // 4 s and the last frame or two
+  const { ms } = await (await replayByHand(page, "paths")).run();
+  expect(ms).toBeLessThanOrEqual(4016);                     // 4 s, to the frame
 });
 
 test("clicks that would crowd each other are skipped", async ({ page }) => {
   // 64 pieces in 4 s is one every 62 ms
   await paste(page, `-b '${Array(8).fill("8").join(".")}' -p ${Array(64).fill("'1'").join(" ")}`);
-  await forget(page);
-  const watching = replayOf(page, "pieces");
-  await page.click("#solve");
-  const { ms } = await watching;
-  expect(ms).toBeLessThan(4300);
+  const { ms } = await (await replayByHand(page, "pieces")).run();
+  expect(ms).toBeLessThanOrEqual(4016);
   expect(await moves(page, "settle")).toBe(64);
   const clicks = (await sounds(page)).length;
   expect(clicks).toBeGreaterThan(15);
