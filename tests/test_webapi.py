@@ -24,6 +24,10 @@ def test_numberlink_status(grid, status):
 
 def test_reasons_for_no_solution():
     assert "chessboard" in ask(type="numberlink", grid="A,3,B.5.A,3,B")["reason"]
+    for fill in (True, False):
+        reply = ask(type="numberlink", grid="A,-1,A", fill=fill)
+        assert reply["status"] == "none"
+        assert reply["reason"] == "Walls cut the two A squares off from each other."
     tiling = dict(type="tiling", board="4.4")
     assert ask(**tiling, pieces=["2.2"])["reason"] == "The pieces cover 4 squares and the board has 8."
     assert "does not fit" in ask(**tiling, pieces=["4", "1.1.1.1"])["reason"]

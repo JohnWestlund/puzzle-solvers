@@ -181,9 +181,27 @@ class Numberlink:
             seen.append((label, low, high))
         return None
 
+    def cut_off(self) -> str | None:
+        """A label whose two ends walls separate, or None."""
+        for label, (start, goal) in self.pairs.items():
+            seen, stack = {start}, [start]
+            while stack:
+                x, y = stack.pop()
+                for nx, ny in ((x + 1, y), (x, y + 1), (x - 1, y), (x, y - 1)):
+                    if (0 <= nx < self.width and 0 <= ny < self.height
+                            and (nx, ny) not in self.walls and (nx, ny) not in seen):
+                        seen.add((nx, ny))
+                        stack.append((nx, ny))
+            if goal not in seen:
+                return label
+        return None
+
     def why_unsolvable(self) -> str:
         """Why there is no solution, in words, when a check that needs no search
-        proves it; "" when neither does (which is not to say there is one)."""
+        proves it; "" when none does (which is not to say there is one)."""
+        cut = self.cut_off()
+        if cut:
+            return f"Walls cut the two {cut} squares off from each other."
         crossing = self.rim_crossing()
         if crossing:
             a, b = crossing
