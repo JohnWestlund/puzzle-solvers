@@ -17,7 +17,6 @@ import base64
 import gzip
 import hashlib
 import json
-import re
 import sys
 import urllib.request
 from pathlib import Path
@@ -29,8 +28,8 @@ class _Redirects(urllib.request.HTTPRedirectHandler):
     http_error_308 = urllib.request.HTTPRedirectHandler.http_error_302   # before 3.11
 
 
-def fetch(url: str, encoding: str) -> tuple[bytes, object]:
-    """The body as a browser would see it, and the reply's headers."""
+def fetch(url: str, encoding: str) -> tuple[bytes, object, str]:
+    """The body as a browser would see it, the reply's headers, and its address."""
     request = urllib.request.Request(url, headers={
         "Accept-Encoding": encoding, "Cache-Control": "no-cache",
         "User-Agent": "release-check"})
@@ -38,7 +37,7 @@ def fetch(url: str, encoding: str) -> tuple[bytes, object]:
         body = reply.read()
         if reply.headers.get("Content-Encoding") in ("gzip", "x-gzip"):
             body = gzip.decompress(body)
-        return body, reply.headers
+        return body, reply.headers, reply.geturl()
 
 
 def _table(worker: str, name: str) -> dict:
@@ -49,11 +48,10 @@ def _table(worker: str, name: str) -> dict:
 def check(url: str, folder: Path = DIST) -> list[str]:
     """One line for everything that is not this release's."""
     worker = (folder / "sw.js").read_text(encoding="utf-8")
-    version = re.search(r'VERSION = "([0-9a-f]+)"', worker).group(1)
     base = url.rstrip("/") + "/"
     wrong: list[str] = []
 
-    def ask(name: str, encoding: str) -> tuple[bytes, object] | None:
+    def ask(name: str, encoding: str) -> tuple[bytes, object, str] | None:
         try:
             return fetch(base + name, encoding)
         except Exception as error:          # whatever it is, a browser gets no file
@@ -62,15 +60,21 @@ def check(url: str, folder: Path = DIST) -> list[str]:
                 wrong.append(line)
             return None
 
-    reply = ask("sw.js", "gzip")
-    if reply and version.encode() not in reply[0]:
-        wrong.append("sw.js: the host still serves another release")
+    reply = ask("sw.js", "gzip")           # browsers are strict about this one
+    if reply:
+        body, headers, address = reply
+        if body != worker.encode():
+            wrong.append("sw.js: differs from this build (another release, or cut short)")
+        elif "javascript" not in headers.get("Content-Type", ""):
+            wrong.append("sw.js: not sent as JavaScript")
+        elif address != base + "sw.js":
+            wrong.append("sw.js: redirected, which browsers refuse for this file")
     for name, hashes in _table(worker, "FILES").items():
         for encoding in ("gzip", "identity"):   # a host may keep a copy of each
             reply = ask(name, encoding)
             if not reply:
                 break
-            body, headers = reply
+            body, headers, _ = reply
             digest = "sha256-" + base64.b64encode(hashlib.sha256(body).digest()).decode()
             if digest not in hashes.split():
                 wrong.append(f"{name}: differs from this build")

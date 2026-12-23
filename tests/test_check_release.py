@@ -52,7 +52,8 @@ def test_finds_what_would_not_be_stored_and_only_notes_an_added_to_page(tmp_path
         (host / "app.js").write_text("one()")                  # minified
         (host / "data.gz").unlink()
         (host / "index.html").write_text("<html>")             # half uploaded
-        (host / "sw.js").write_text('const VERSION = "9999";')
+        sw = (build / "sw.js").read_bytes()
+        (host / "sw.js").write_bytes(sw[:len(sw) // 2])        # version and all
         assert [line.split(": ")[0] for line in check(url, build)] == [
             "sw.js", "app.js", "data.gz", "./", "index.html"]
     finally:
