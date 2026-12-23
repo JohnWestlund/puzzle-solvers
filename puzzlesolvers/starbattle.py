@@ -304,7 +304,7 @@ def _puzzle(size: int, owner: dict[Cell, int], stars: int) -> StarBattle:
     return StarBattle(grid, stars)
 
 
-def generate(rng: random.Random, size: int, stars: int = 1, max_tries: int = 200,
+def generate(rng: random.Random, size: int, stars: int = 1, max_tries: int = 2000,
              max_moves: int | None = None, max_nodes: int | None = 100_000) -> StarBattle:
     """A ``size`` x ``size`` puzzle with exactly one solution.
 

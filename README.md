@@ -142,7 +142,23 @@ generator places the stars first, grows regions around them, and while a second
 solution exists moves one of its squares into a neighbouring region.
 `tools/bench_generate.py --stars 1 --sizes 8 10 12` times it.
 
-STAR_TABLE
+Time to generate one (seeds 0-29, but 0-9 for three stars and 0-7 for two
+stars at 12x12; 4-core cloud machine, Python 3.13):
+
+| size | stars | median | worst |
+|---|---|---|---|
+| 8x8 | 1 | 0.01 s | 0.10 s |
+| 10x10 | 1 | 0.12 s | 0.51 s |
+| 12x12 | 1 | 1.3 s | 14 s |
+| 14x14 | 1 | 1.6 s | 11 s |
+| 10x10 | 2 | 0.28 s | 2.6 s |
+| 12x12 | 2 | 39 s | 134 s |
+| 12x12 | 3 | 0.6 s | 1.2 s |
+
+Much larger is not practical: 16x16 with one star takes about a minute, and
+14x14 with three stars may run far longer than that. Above 12x12 (one star) or
+10x10 (more) the generator makes region sizes uneven, which keeps it fast and
+makes those puzzles somewhat easier than even regions would.
 
 Apart from the 1x1 board, one star needs at least 4x4, two stars 8x8 and three
 stars 12x12.
