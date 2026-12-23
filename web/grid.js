@@ -121,6 +121,7 @@ function words(line) {
  * command line's arguments, with or without what comes before them:
  *   -g GRID [--no-fill]
  *   -b BOARD -p PIECE ... [--rotate] [--reflect]
+ *   -g REGIONS --stars N
  */
 export function parsePaste(input) {
   let text = String(input).trim().replace(/^Puzzle:\s*/, "");
@@ -141,14 +142,23 @@ export function parsePaste(input) {
       value[key] = list[++i];
     } else if (word === "-p" || word === "--pieces") {
       while (i + 1 < list.length && !/^-[a-z-]/i.test(list[i + 1])) pieces.push(list[++i]);
+    } else if (word === "--stars") {
+      if (i + 1 >= list.length) throw new Error(`Nothing follows ${word}.`);
+      value.stars = list[++i];
     } else if (["--no-fill", "--rotate", "--reflect"].includes(word)) {
       flags.add(word);
     } else if (["-m", "--max", "--backend"].includes(word)) {
       i++;                                  // its value; also "python -m puzzlesolvers"
     } else if (/^-[a-z-]/i.test(word)
-        && !["-v", "-vv", "-s", "--solve", "-c", "--color", "--verbose"].includes(word)) {
+        && !["-v", "-vv", "-s", "--solve", "-c", "--color", "--verbose", "--difficulty"].includes(word)) {
       throw new Error(`The page does not understand "${word}".`);
     }
+  }
+  if (value.stars !== undefined || list.includes("starbattle")) {
+    if (value.grid === undefined) throw new Error("A Star Battle puzzle needs -g and the regions.");
+    value.stars ??= "1";                                   // as the command line does
+    if (!/^[123]$/.test(value.stars)) throw new Error("--stars takes 1, 2 or 3.");
+    return { type: "starbattle", grid: value.grid, stars: Number(value.stars) };
   }
   if (value.grid !== undefined) {
     return { type: "numberlink", grid: value.grid, fill: !flags.has("--no-fill") };

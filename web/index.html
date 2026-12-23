@@ -6,9 +6,9 @@
       content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Draw a Numberlink or tiling puzzle and solve it in your browser. See whether it has only one answer.">
+<meta name="description" content="Draw a Numberlink, tiling or Star Battle puzzle and solve it in your browser. See whether it has only one answer.">
 <meta name="color-scheme" content="light dark">
-<title>Puzzle solver: Numberlink and tiling</title>
+<title>Puzzle solver: Numberlink, tiling and Star Battle</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 <script type="module" src="app.js"></script>
@@ -30,6 +30,7 @@
       <legend>Type</legend>
       <label><input type="radio" name="type" value="numberlink" checked> Numberlink: join pairs</label>
       <label><input type="radio" name="type" value="tiling"> Tiling: fit pieces</label>
+      <label><input type="radio" name="type" value="starbattle"> Star Battle: place stars</label>
     </fieldset>
 
     <ol id="steps" class="steps"></ol>
@@ -54,6 +55,20 @@
       <label><input type="radio" name="tool" value="wall"> Walls</label>
       <label><input type="radio" name="tool" value="erase"> Eraser</label>
       <label class="apart"><input type="checkbox" id="fill" checked> Paths must use every square</label>
+    </fieldset>
+
+    <fieldset id="tools-starbattle" hidden>
+      <legend>Regions</legend>
+      <div class="row">
+        <label for="stars">Stars in each row, column and region</label>
+        <select id="stars"><option>1</option><option>2</option><option>3</option></select>
+      </div>
+      <div class="row">
+        <button type="button" id="make">Make one for me</button>
+        <span class="hint">a new puzzle of this size, with one answer</span>
+      </div>
+      <p class="hint">Or draw your own: choose a region, then tap or drag squares into it.</p>
+      <div id="swatches" class="palette" role="group" aria-label="Region to paint"></div>
     </fieldset>
 
     <p id="next" class="next"></p>

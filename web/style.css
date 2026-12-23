@@ -182,6 +182,17 @@ details.help { margin: 0 0 .5rem; }
   .piece:not(.editing) > :nth-child(4) { grid-area: 2 / 2; }
 }
 
+/* Star Battle: each region has a tint, its letter in a corner, and heavy edges. */
+.cell.region { background: color-mix(in srgb, var(--colour) 28%, var(--bg)); }
+.cell .tag { position: absolute; top: 1px; left: 3px; font-size: calc(var(--cell) * .26); font-weight: 600; color: var(--fg); line-height: 1.2; }
+.cell .star { font-size: calc(var(--cell) * .66); line-height: 1; color: var(--fg); position: relative; z-index: 1; }
+.r0 { --colour: #d73027; } .r1 { --colour: #1a7f37; } .r2 { --colour: #1f5fbf; } .r3 { --colour: #f2c200; }
+.r4 { --colour: #8e44ad; } .r5 { --colour: #e66a00; } .r6 { --colour: #00a3b4; } .r7 { --colour: #d6337c; }
+.r8 { --colour: #7a4b1e; } .r9 { --colour: #86b817; } .r10 { --colour: #5b6270; } .r11 { --colour: #f29ac0; }
+.palette button.swatch { min-width: 2.75rem; min-height: 2.75rem; font-weight: 700; background: color-mix(in srgb, var(--colour) 28%, var(--bg)); }
+.palette button.swatch[aria-pressed="true"] { border: 3px solid var(--fg); }
+#tools-starbattle select { margin-inline-start: .25rem; }
+
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 @media (forced-colors: active) {

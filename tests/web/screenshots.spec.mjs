@@ -26,6 +26,12 @@ test("screenshots", async ({ page }, info) => {
   await page.screenshot({ ...still, path: `${folder}/${which}-tiling.png`, fullPage: true });
   await page.getByRole("button", { name: "Edit shape of piece a" }).click();
   await page.locator("#tools-tiling").screenshot({ ...still, path: `${folder}/${which}-pieces.png` });
+  await page.check('input[name="type"][value="starbattle"]');
+  await page.selectOption("#example", { label: "10 × 10, two stars" });
+  await page.click("#load-example");
+  await solve(page);
+  await page.screenshot({ ...still, path: `${folder}/${which}-starbattle.png`, fullPage: true });
+  await page.check('input[name="type"][value="numberlink"]');
   await paste(page, "A,3,B.5.A,3,B");
   await solve(page);
   await page.screenshot({ ...still, path: `${folder}/${which}-no-solution.png` });

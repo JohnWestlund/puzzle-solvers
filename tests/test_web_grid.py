@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from puzzlesolvers import Numberlink, Tiling, gridfmt, tiling
+from puzzlesolvers import Numberlink, StarBattle, Tiling, gridfmt, tiling
 
 GRID_JS = Path(__file__).resolve().parent.parent / "web" / "grid.js"
 NODE = shutil.which("node")
@@ -83,6 +83,10 @@ def test_paste_reads_what_the_command_line_takes():
         "Puzzle: -b '2.2' -p '2' '1.1' --rotate":
             {"type": "tiling", "board": "2.2", "pieces": ["2", "1.1"], "rotate": True,
              "reflect": False},
+        "python -m puzzlesolvers starbattle -g 'A,B.B,B' --stars 2 -m 2 --difficulty":
+            {"type": "starbattle", "grid": "A,B.B,B", "stars": 2},
+        "starbattle -g A,B.B,B": {"type": "starbattle", "grid": "A,B.B,B", "stars": 1},
+        "-g 'A,B.B,B' --stars 1": {"type": "starbattle", "grid": "A,B.B,B", "stars": 1},
         'tiling -b "2.2" -p "2.2" --reflect -c':
             {"type": "tiling", "board": "2.2", "pieces": ["2.2"], "rotate": False,
              "reflect": True},
@@ -92,7 +96,8 @@ def test_paste_reads_what_the_command_line_takes():
 
 
 def test_paste_explains_what_is_wrong():
-    cases = ["", "   ", "-b '2.2'", "-g", "--frobnicate", "-p '2'", "x" * 30000]
+    cases = ["", "   ", "-b '2.2'", "-g", "--frobnicate", "-p '2'", "x" * 30000,
+             "-g A,A --stars 4", "-g A,A --stars", "--stars 1", "starbattle --stars 1"]
     for result in javascript([["parsePaste", text] for text in cases]):
         assert result.get("error", "").endswith("."), result
     for result in javascript([["parseGrid", t] for t in
@@ -106,11 +111,12 @@ def test_every_example_is_what_its_name_says():
       import {{ EXAMPLES, PRESETS }} from {json.dumps((GRID_JS.parent / "examples.js").as_uri())};
       import {{ parsePaste }} from {json.dumps(GRID_JS.as_uri())};
       const tiling = EXAMPLES.tiling.map(([name, text]) => [name, parsePaste(text)]);
-      process.stdout.write(JSON.stringify([EXAMPLES.numberlink, tiling, PRESETS]));
+      const stars = EXAMPLES.starbattle.map(([name, text]) => [name, parsePaste(text)]);
+      process.stdout.write(JSON.stringify([EXAMPLES.numberlink, tiling, PRESETS, stars]));
     """
     done = subprocess.run([NODE, "--input-type=module", "-e", script], capture_output=True,
                           text=True, check=True)
-    numberlink, tilings, presets = json.loads(done.stdout)
+    numberlink, tilings, presets, stars = json.loads(done.stdout)
     expected = {"More than one answer": 2, "No answer": 0, "Twelve pentominoes, 10 × 6": 2}
     for name, grid in numberlink:
         found = Numberlink.from_text(grid).count(2, backend="builtin")
@@ -119,6 +125,12 @@ def test_every_example_is_what_its_name_says():
         built = Tiling.from_text(puzzle["board"], puzzle["pieces"], rotate=puzzle["rotate"],
                                  reflect=puzzle["reflect"])
         assert built.count(2) == expected.get(name, 1), name
+    for name, puzzle in stars:
+        assert puzzle["type"] == "starbattle", name
+        built = StarBattle.from_text(puzzle["grid"], puzzle["stars"])
+        assert built.count(2) == expected.get(name, 1), name
+        if "×" in name:
+            assert name.startswith(f"{built.width} × {built.width}"), name
     names = {f"{letter} tetromino": shape for letter, shape in tiling.TETROMINOES.items()}
     names |= {f"{letter} pentomino": shape for letter, shape in tiling.PENTOMINOES.items()}
     for name, shape in names.items():

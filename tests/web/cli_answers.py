@@ -14,7 +14,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 sys.path.insert(0, str(ROOT))
 
-from puzzlesolvers import Numberlink, Tiling, tiling  # noqa: E402
+from puzzlesolvers import Numberlink, StarBattle, Tiling, starbattle, tiling  # noqa: E402
 from puzzlesolvers.numberlink import generate  # noqa: E402
 
 
@@ -66,6 +66,20 @@ def tilings(rng):
                      reflect=p.reflect)
 
 
+def starbattles(rng):
+    """(puzzle): unique ones, ones with a square moved (often none) and plain stripes."""
+    made = [starbattle.generate(rng, size, 1) for size in (5, 6, 7, 8, 9) for _ in range(3)]
+    made += [starbattle.generate(rng, size, 2) for size in (8, 9) for _ in range(2)]
+    yield from made
+    for p in made[:12]:
+        labels = [list(row) for row in p.grid]
+        x, y = rng.randrange(p.width - 1), rng.randrange(p.width)
+        labels[y][x] = labels[y][x + 1]
+        yield StarBattle(labels, p.stars)
+    for size in (4, 5):
+        yield StarBattle([[chr(65 + y)] * size for y in range(size)], 1)
+
+
 def command_line(args: list[str]) -> str:
     done = subprocess.run([sys.executable, "-m", "puzzlesolvers", *args], cwd=ROOT,
                           capture_output=True, text=True, timeout=600,
@@ -104,6 +118,11 @@ def main() -> None:
         status, text, score = answer(args)
         cases.append({"type": "tiling", "paste": paste, "status": status, "text": text,
                       "score": score})
+    for p in starbattles(rng):
+        grid = p.to_text()
+        status, text, score = answer(["starbattle", "-g", grid, "--stars", str(p.stars)])
+        cases.append({"type": "starbattle", "paste": f"-g {quoted(grid)} --stars {p.stars}",
+                      "status": status, "text": text, "score": score})
     (HERE / "cases.json").write_text(json.dumps(cases, indent=1))
     kinds = {}
     for c in cases:

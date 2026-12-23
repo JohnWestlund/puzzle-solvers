@@ -16,6 +16,18 @@ const PENTOMINOES = Object.entries(PRESETS)
   .filter(([name]) => name.endsWith("pentomino")).map(([, text]) => text);
 
 export const EXAMPLES = {
+  starbattle: [
+    ["6 × 6, one star",
+      "-g 'A,A,B,B,B,C.A,A,D,D,C,C.E,E,D,D,D,C.E,E,E,D,D,F.E,E,E,E,F,F.E,E,E,F,F,F' --stars 1"],
+    ["10 × 10, one star",
+      "-g 'A,A,A,B,B,C,C,C,C,D.A,A,A,B,B,C,C,C,D,D.A,A,A,C,C,C,C,C,C,D.A,A,A,E,C,C,A,C,D,D.F,F,A,A,A,A,A,A,D,G.F,F,H,A,A,A,I,A,A,I.F,J,H,H,H,H,I,I,I,I.J,J,H,H,H,I,I,I,I,I.J,H,H,H,H,H,H,I,I,I.J,J,H,H,H,H,H,I,I,I' --stars 1"],
+    ["10 × 10, two stars",
+      "-g 'A,A,A,B,B,C,C,C,C,C.A,A,B,B,B,C,C,C,D,C.A,B,B,B,E,C,C,C,D,C.F,B,B,B,E,C,C,D,D,D.F,F,B,E,E,E,E,D,D,G.H,F,F,E,E,E,D,D,D,G.H,H,H,E,E,E,G,G,G,G.H,H,H,E,I,I,J,J,J,G.H,H,H,I,I,J,J,J,J,G.H,H,H,H,I,J,J,J,J,G' --stars 2"],
+    ["More than one answer",
+      "-g 'A,A,A,A.B,B,B,B.C,C,C,C.D,D,D,D' --stars 1"],
+    ["No answer",
+      "-g 'A,B,B,B,B.C,B,B,B,B.D,D,D,D,D.E,E,E,E,E.E,E,E,E,E' --stars 1"],
+  ],
   numberlink: [
     ["5 × 5, one answer", "B,A,2,C.1,B,A,C,E.1,F,3.1,E,1,D,1.3,F,D"],
     ["7 × 7 with walls", "B,6.3,E,1,C,1.1,D,1,-1,1,E,D.1,B,1,-1,3.3,C,1,A,1.1,-1,A,4.7"],

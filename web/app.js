@@ -11,9 +11,10 @@ const $ = (id) => document.getElementById(id);
 // Larger than this and the browser may take minutes; docs/WEB.md has the timings.
 const NUMBERLINK_WARN = 324;            // open squares (18 x 18)
 const TILING_WARN = 576;                // squares to cover (24 x 24)
+const STAR_WARN = 196;                  // squares (14 x 14)
 const SLOW_AFTER = 10_000;              // ms before a running solve says it may be long
 // Above this many open squares the difficulty is worked out only when asked for.
-const RATE_AT_ONCE = { numberlink: 144, tiling: 48 };
+const RATE_AT_ONCE = { numberlink: 144, tiling: 48, starbattle: 100 };
 
 // ---------------------------------------------------------------- the puzzle
 
@@ -24,6 +25,8 @@ const state = {
   type: "numberlink",
   numberlink: { cells: blank(5, 5, OPEN), fill: true },
   tiling: { cells: blank(6, 6, OPEN), pieces: [], rotate: true, reflect: false },
+  // cells hold region letters; brush is the region a tap paints
+  starbattle: { cells: blank(6, 6, "A"), stars: 1, brush: "A" },
   answer: null,           // the solver's reply while it matches what is drawn
   replay: null,           // while an answer is being shown step by step
   focus: [0, 0],
@@ -55,6 +58,70 @@ function nextLetter() {
   return "?";
 }
 
+// ---------------------------------------------------------------- the regions
+
+const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+
+/** How many squares each region of the Star Battle board has, by letter. */
+function regions() {
+  const sizes = new Map();
+  for (const row of state.starbattle.cells) {
+    for (const label of row) sizes.set(label, (sizes.get(label) ?? 0) + 1);
+  }
+  return sizes;
+}
+
+/** A region keeps its colour however the board changes. */
+function regionClass(label) {
+  const i = LETTERS.indexOf(label);
+  return `r${(i >= 0 ? i : [...label].reduce((sum, c) => sum + c.codePointAt(0), 0)) % 12}`;
+}
+
+/** The first letter no square uses: what "New region" paints. */
+function unusedLetter() {
+  const used = regions();
+  return [...LETTERS].find((letter) => !used.has(letter)) ?? state.starbattle.brush;
+}
+
+function pickRegion(label) {
+  state.starbattle.brush = label;
+  drawSwatches();
+  showNext();
+}
+
+function drawSwatches() {
+  const box = $("swatches");
+  const focused = box.contains(document.activeElement) && document.activeElement.dataset.label;
+  const { brush } = state.starbattle;
+  const labels = [...new Set([...regions().keys(), brush])]
+    .sort((a, b) => a.localeCompare(b, "en", { caseFirst: "upper" }));
+  const swatch = (text, name, label) => {
+    const el = document.createElement("button");
+    el.type = "button";
+    el.textContent = text;
+    el.setAttribute("aria-label", name);
+    el.dataset.label = label;
+    return el;
+  };
+  box.replaceChildren(...labels.map((label) => {
+    const el = swatch(label, `Paint region ${label}`, label);
+    el.className = `swatch ${regionClass(label)}`;
+    el.setAttribute("aria-pressed", label === brush);
+    el.addEventListener("click", () => pickRegion(label));
+    return el;
+  }));
+  const [width] = size();
+  if (regions().has(brush) && labels.length < width) {
+    const more = swatch("+ New region", "New region", "");
+    more.addEventListener("click", () => {
+      pickRegion(unusedLetter());
+      box.querySelector('[aria-pressed="true"]').focus();
+    });
+    box.append(more);
+  }
+  if (focused !== false) box.querySelector(`[data-label="${CSS.escape(focused)}"]`)?.focus();
+}
+
 const pieceLetter = (i) =>
   "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"[i] ?? `p${i}`;
 
@@ -80,6 +147,9 @@ function puzzleText() {
     if (state.numberlink.fill && !grid.startsWith("-")) return grid;
     return `-g ${quoted(grid)}${state.numberlink.fill ? "" : " --no-fill"}`;
   }
+  if (state.type === "starbattle") {
+    return `-g ${quoted(formatGrid(state.starbattle.cells))} --stars ${state.starbattle.stars}`;
+  }
   const t = state.tiling;
   const pieces = drawnPieceTexts().map(quoted).join(" ");
   return `-b ${quoted(boardText())}${pieces ? ` -p ${pieces}` : ""}`
@@ -98,6 +168,12 @@ function request(op) {
     return {
       op, type: "numberlink", grid: formatGrid(state.numberlink.cells),
       fill: state.numberlink.fill,
+    };
+  }
+  if (state.type === "starbattle") {
+    return {
+      op, type: "starbattle", grid: formatGrid(state.starbattle.cells),
+      stars: state.starbattle.stars,
     };
   }
   return {
@@ -174,6 +250,9 @@ function answerSteps(solution) {
       label, cells: path, snap: [path[0], path[path.length - 1]], grows: true,
     }));
   }
+  if (state.type === "starbattle") {
+    return solution.map((star) => ({ cells: [star], snap: [star], grows: false }));
+  }
   return solution.map(([, placed]) => ({ cells: placed, snap: placed, grows: false }));
 }
 
@@ -232,6 +311,17 @@ function paintCell(x, y, answer, order) {
     } else if (seen) {
       parts.push(span("through", seen.label.toLowerCase()));
     }
+  } else if (state.type === "starbattle") {
+    const { cells } = state.starbattle;
+    classes += ` region ${regionClass(value)}`;
+    what = `region ${value}${mark ? ", with a star" : ""}`;
+    parts.push(span("tag", value));
+    if (seen) parts.push(span("star", "\u2605"));
+    // a heavy line wherever the neighbour is in another region
+    el.style.boxShadow = [["inset 0 3px", x, y - 1], ["inset 0 -3px", x, y + 1],
+      ["inset 3px 0", x - 1, y], ["inset -3px 0", x + 1, y]]
+      .filter(([, nx, ny]) => cells[ny]?.[nx] !== undefined && cells[ny][nx] !== value)
+      .map(([at]) => `${at} 0 0 var(--fg)`).join(", ");
   } else if (value !== OPEN) {
     classes += " hole";
     what = "hole";
@@ -263,7 +353,7 @@ function drawGrid() {
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) paintCell(x, y, answer, order);
   }
-  gridEl.classList.toggle("painting", state.type === "tiling" || tool() !== "letter");
+  gridEl.classList.toggle("painting", state.type !== "numberlink" || tool() !== "letter");
   showNext();
 }
 
@@ -274,6 +364,13 @@ function showNext() {
   const act = taps ? "Tap" : "Tap or drag";
   let text;
   if (state.type === "tiling") text = `Optional: ${act.toLowerCase()} to cut holes in the board.`;
+  else if (state.type === "starbattle") {
+    const [width] = size();
+    const have = regions().size;
+    const count = have < width ? `${have} of ${width} regions so far.`
+      : have > width ? `${have} regions, but the board needs ${width}.` : `${width} regions: all there.`;
+    text = `${act} to paint region ${state.starbattle.brush}. ${count}`;
+  }
   else if (tool() === "wall") text = `${act} to add walls.`;
   else if (tool() === "erase") text = `${act} to rub out.`;
   else {
@@ -354,6 +451,12 @@ function puzzleReady() {
     const used = labels();
     return used.length > 0 && used.every((label) => countOf(label) === 2);
   }
+  if (state.type === "starbattle") {
+    const [width, height] = size();
+    const sizes = [...regions().values()];
+    return width === height && sizes.length === width
+      && sizes.every((n) => n >= state.starbattle.stars);
+  }
   const need = openCells(state.tiling.cells).length;
   const have = state.tiling.pieces.reduce((sum, p) => sum + p.cells.length * p.count, 0);
   return need > 0 && have === need && state.tiling.pieces.every((p) => p.cells.length);
@@ -395,7 +498,7 @@ function showReady() {
       cue.timer = null;
       cue.wanted = false;
       juice.notes();
-    }, state.type === "numberlink" ? 1000 : 120);
+    }, state.type === "tiling" ? 120 : 1000);
   }
 }
 
@@ -418,7 +521,14 @@ function setCell(x, y, value) {
 /** A letter placed, or a wall or hole added or removed. */
 function setupEffect(x, y, old, value) {
   const limit = !!drag?.moved;
-  if (typeof value === "string") {
+  if (state.type === "starbattle") {
+    juice.settle(cellEls[y][x]);
+    const [width] = size();
+    const sizes = regions();
+    // the last region the board needs clicks into place
+    if (sizes.size === width && sizes.get(value) === 1) juice.click();
+    else juice.tick({ limit });
+  } else if (typeof value === "string") {
     const ends = [];
     current().cells.forEach((row, b) => row.forEach((c, a) => {
       if (c === value) ends.push(cellEls[b][a]);
@@ -450,6 +560,7 @@ function placeLetter(x, y, letter) {
 function apply(x, y) {
   const value = current().cells[y][x];
   if (state.type === "tiling") setCell(x, y, value === OPEN ? WALL : OPEN);
+  else if (state.type === "starbattle") setCell(x, y, state.starbattle.brush);
   else if (tool() === "wall") setCell(x, y, value === WALL ? OPEN : WALL);
   else if (tool() === "erase") setCell(x, y, OPEN);
   else if (typeof value === "string") setCell(x, y, OPEN);
@@ -483,7 +594,11 @@ gridEl.addEventListener("keydown", (event) => {
   };
   if (moves[event.key]) moveFocus(...moves[event.key]);
   else if (event.key === "Enter" || event.key === " ") apply(x, y);
-  else if (["Delete", "Backspace"].includes(event.key)) {
+  else if (state.type === "starbattle") {
+    if (!/^[a-z]$/i.test(event.key)) return;
+    pickRegion(event.shiftKey ? event.key.toLowerCase() : event.key.toUpperCase());
+    apply(x, y);
+  } else if (["Delete", "Backspace"].includes(event.key)) {
     setCell(x, y, state.type === "tiling" ? WALL : OPEN);
   } else if (event.key === "#" || event.key === "-") setCell(x, y, WALL);
   else if (state.type === "numberlink" && /^[a-z]$/i.test(event.key)) {
@@ -498,7 +613,7 @@ gridEl.addEventListener("pointerdown", (event) => {
   const at = cellAt(event.target);
   if (!at || event.button !== 0) return;
   const panning = event.pointerType === "touch" && gridEl.classList.contains("pans");
-  const paints = !panning && (state.type === "tiling" || tool() !== "letter");
+  const paints = !panning && (state.type !== "numberlink" || tool() !== "letter");
   drag = { start: at, last: at.join(), value: null, paints, moved: false };
 });
 gridEl.addEventListener("pointermove", (event) => {
@@ -931,6 +1046,7 @@ function changed({ pieces = false, keepHash = false, quiet = false } = {}) {
   if (!keepHash && location.hash) history.replaceState(null, "", location.pathname + location.search);
   if (pieces) drawPieces();
   drawGrid();
+  if (state.type === "starbattle") drawSwatches();
   $("text").value = puzzleText();
   $("command").textContent = command();
   $("paste-error").textContent = "";
@@ -946,12 +1062,14 @@ function changed({ pieces = false, keepHash = false, quiet = false } = {}) {
   }
 }
 
-const openSquares = () => (state.type === "tiling"
-  ? openCells(state.tiling.cells).length
-  : state.numberlink.cells.flat().filter((c) => c !== WALL).length);
+function openSquares() {
+  if (state.type === "tiling") return openCells(state.tiling.cells).length;
+  return current().cells.flat().filter((c) => c !== WALL).length;
+}
 
 function warnAboutSize() {
-  const big = openSquares() > (state.type === "tiling" ? TILING_WARN : NUMBERLINK_WARN);
+  const big = openSquares()
+    > { tiling: TILING_WARN, numberlink: NUMBERLINK_WARN, starbattle: STAR_WARN }[state.type];
   let text = "";
   if (big) {
     text = (state.type === "tiling"
@@ -967,18 +1085,28 @@ function warnAboutSize() {
 /** Show the whole page for the current type: tools, size boxes, grid, pieces. */
 function refresh({ keepHash = false } = {}) {
   const tiling = state.type === "tiling";
+  const stars = state.type === "starbattle";
   document.querySelector(`input[name="type"][value="${state.type}"]`).checked = true;
-  $("tools-numberlink").hidden = tiling;
+  $("tools-numberlink").hidden = tiling || stars;
   $("tools-tiling").hidden = !tiling;
-  const steps = tiling
-    ? ["Set the board’s size, and cut any holes.", "Add pieces until they fill the board.", "Press Solve."]
-    : ["Set the size, and add any walls.", "Place each letter twice: its path joins the two.", "Press Solve."];
+  $("tools-starbattle").hidden = !stars;
+  $("stars").value = state.starbattle.stars;
+  const steps = {
+    tiling: ["Set the board’s size, and cut any holes.", "Add pieces until they fill the board.", "Press Solve."],
+    numberlink: ["Set the size, and add any walls.", "Place each letter twice: its path joins the two.",
+      "Press Solve."],
+    starbattle: ["Set the size, or load an example.", "Press Make one for me, or paint as many regions as rows.",
+      "Press Solve. Stars may not touch, even at a corner."],
+  }[state.type];
   $("steps").replaceChildren(...steps.map((text) => {
     const item = document.createElement("li");
     item.textContent = text;
     return item;
   }));
-  $("grid-help").textContent = tiling
+  $("grid-help").textContent = stars
+    ? "Tap a square, or press Space, to put it in the chosen region. Drag to paint. A letter key "
+      + "chooses that region and paints; arrow keys move."
+    : tiling
     ? "Tap a square, or press Space, to cut a hole or fill it again. Drag to paint. Arrow keys move, "
       + "on the board and on a piece being drawn; Escape closes the piece."
     : "Tap an empty square to place the next letter, a letter to remove it. "
@@ -1002,6 +1130,13 @@ function load(puzzle) {
   if (puzzle.type === "numberlink") {
     const cells = parseGrid(puzzle.grid);
     state.numberlink = { cells, fill: puzzle.fill };
+  } else if (puzzle.type === "starbattle") {
+    const cells = parseGrid(puzzle.grid);
+    if (cells.flat().some((c) => c === OPEN || c === WALL)) {
+      throw new Error("Every square has to be in a region.");
+    }
+    if (cells.length !== cells[0].length) throw new Error("A Star Battle board has to be square.");
+    state.starbattle = { cells, stars: puzzle.stars, brush: cells[0][0] };
   } else {
     const cells = parseGrid(puzzle.board).map((row) => row.map((c) => (c === OPEN ? OPEN : WALL)));
     if (puzzle.pieces.length > MAX_PIECES) throw new Error(`More than ${MAX_PIECES} pieces.`);
@@ -1027,6 +1162,9 @@ function linkFor() {
   if (state.type === "numberlink") {
     params.set("g", formatGrid(state.numberlink.cells));
     if (!state.numberlink.fill) params.set("nofill", "1");
+  } else if (state.type === "starbattle") {
+    params.set("s", formatGrid(state.starbattle.cells));
+    params.set("k", state.starbattle.stars);
   } else {
     params.set("b", boardText());
     for (const text of drawnPieceTexts()) params.append("p", text);
@@ -1053,6 +1191,10 @@ function loadLink() {
   try {
     if (params.has("g")) {
       load({ type: "numberlink", grid: params.get("g"), fill: !params.has("nofill") });
+    } else if (params.has("s")) {
+      const stars = Number(params.get("k") ?? 1);
+      if (![1, 2, 3].includes(stars)) throw new Error("It asks for more than 3 stars.");
+      load({ type: "starbattle", grid: params.get("s"), stars });
     } else if (params.has("b")) {
       load({
         type: "tiling", board: params.get("b"), pieces: params.getAll("p"),
@@ -1089,6 +1231,7 @@ function buttons() {
   $("solve").disabled = !ready || busy;
   $("cancel").disabled = !busy;
   $("rate").disabled = !ready || busy;
+  $("make").disabled = !ready || busy;
   showReady();
 }
 
@@ -1280,12 +1423,19 @@ function resize() {
     return input.value.trim() && Number.isFinite(n) ? Math.max(1, Math.min(MAX_SIDE, n)) : old;
   };
   const [width, height] = size();
-  const w = clamp($("width"), width);
-  const h = clamp($("height"), height);
+  let w = clamp($("width"), width);
+  let h = clamp($("height"), height);
+  if (state.type === "starbattle") {          // always square
+    if (w === width) w = h;
+    else h = w;
+  }
   [$("width").value, $("height").value] = [w, h];
   if (w === width && h === height) return;
   const old = current().cells;
-  current().cells = blank(w, h, OPEN).map((row, y) => row.map((v, x) => old[y]?.[x] ?? v));
+  // a new square joins its neighbour's region, so no region appears from nowhere
+  const fresh = (x, y) => (state.type === "starbattle"
+    ? old[Math.min(y, height - 1)][Math.min(x, width - 1)] : OPEN);
+  current().cells = blank(w, h, OPEN).map((row, y) => row.map((v, x) => old[y]?.[x] ?? fresh(x, y)));
   buildGrid();
   changed();
   cellEls.forEach((row, y) => row.forEach((el, x) => {
@@ -1298,7 +1448,8 @@ $("height").addEventListener("change", resize);
 
 $("clear").addEventListener("click", () => {
   const [width, height] = size();
-  current().cells = blank(width, height, OPEN);
+  current().cells = blank(width, height, state.type === "starbattle" ? "A" : OPEN);
+  if (state.type === "starbattle") state.starbattle.brush = "A";
   changed({ quiet: true });
   announce("Grid cleared.");
 });
@@ -1347,6 +1498,42 @@ $("clear-pieces").addEventListener("click", () => {
   announce("All pieces removed.");
 });
 
+$("stars").addEventListener("change", () => {
+  state.starbattle.stars = Number($("stars").value);
+  changed();
+});
+
+/** Have the solver make a puzzle of the board's size, and draw it. */
+async function make() {
+  if (!ready || busy) return;
+  const [size_] = size();
+  busy = true;
+  buttons();
+  const id = serial + 1;
+  showStatus("busy", "Making a puzzle… A large board can take a while; Cancel works at any time.");
+  $("cancel").focus({ preventScroll: true });
+  const reply = await ask({
+    op: "generate", type: "starbattle", size: size_, stars: state.starbattle.stars,
+    seed: crypto.getRandomValues(new Uint32Array(1))[0],
+  });
+  if (serial !== id) return;
+  const lost = [$("cancel"), document.body].includes(document.activeElement);
+  busy = false;
+  buttons();
+  if (!reply.ok) {
+    showStatus("error", reply.error);
+  } else {
+    load({ type: "starbattle", grid: reply.grid, stars: state.starbattle.stars });
+    state.answer = null;
+    refresh();
+    showStatus("", "A new puzzle is on the board. Press Solve to see its answer.");
+    juice.click();
+    announce("A new puzzle is on the board.");
+  }
+  if (lost) $("make").focus({ preventScroll: true });
+}
+$("make").addEventListener("click", make);
+
 $("load-example").addEventListener("click", () => {
   const [name, text] = EXAMPLES[state.type][Number($("example").value)];
   if (busy) stop("Cancelled: the puzzle changed.");
@@ -1359,7 +1546,11 @@ $("load-example").addEventListener("click", () => {
 $("use-text").addEventListener("click", () => {
   const typed = $("text").value;
   try {
-    const puzzle = parsePaste(typed);
+    let puzzle = parsePaste(typed);
+    // bare grid text pasted on the Star Battle page is a region map
+    if (state.type === "starbattle" && !/(^|\s)-[a-z-]/i.test(typed.trim())) {
+      puzzle = { type: "starbattle", grid: puzzle.grid, stars: state.starbattle.stars };
+    }
     if (busy) stop("Cancelled: the puzzle changed.");
     load(puzzle);
   } catch (error) {
