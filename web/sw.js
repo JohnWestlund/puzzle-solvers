@@ -86,6 +86,8 @@ self.addEventListener("fetch", (event) => {
     const stored = await cache.match(request, { ignoreSearch: true, ignoreVary: true });
     return { response: stored ?? await fetch(request) };
   })();
-  event.respondWith(answer.then(({ response }) => response));
+  // Should the browser's storage itself fail, the host still has the page.
+  event.respondWith(answer.catch(() => ({ response: fetch(request) }))
+    .then(({ response }) => response));
   event.waitUntil(answer.then(({ lost }) => (lost ? refill() : null), () => {}));
 });
