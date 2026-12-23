@@ -238,8 +238,12 @@ def _connected(cells: set) -> bool:
     return len(seen) == len(cells)
 
 
-def _grow(rng: random.Random, size: int, seeds: Sequence[Cell]) -> dict[Cell, int]:
-    """Give every square to one of the seeds, each area in one piece."""
+def _grow(rng: random.Random, size: int, seeds: Sequence[Cell],
+          uneven: int = 0) -> dict[Cell, int]:
+    """Give every square to one of the seeds, each area in one piece. The higher
+    ``uneven``, the more the areas differ in size."""
+    if uneven:
+        return _grow_uneven(rng, size, seeds, uneven)
     owner = {cell: i for i, cell in enumerate(seeds)}
     edge = [(near, i) for cell, i in owner.items() for near in _neighbours(cell, size)]
     while len(owner) < size * size:
@@ -249,6 +253,22 @@ def _grow(rng: random.Random, size: int, seeds: Sequence[Cell]) -> dict[Cell, in
         if cell not in owner:
             owner[cell] = i
             edge += [(near, i) for near in _neighbours(cell, size) if near not in owner]
+    return owner
+
+
+def _grow_uneven(rng: random.Random, size: int, seeds: Sequence[Cell],
+                 uneven: int) -> dict[Cell, int]:
+    """Like :func:`_grow`, but some areas get squares more often than others."""
+    owner = {cell: i for i, cell in enumerate(seeds)}
+    weight = [rng.random() ** uneven + 1e-3 for _ in seeds]
+    edge = [_neighbours(cell, size) for cell in seeds]
+    while len(owner) < size * size:
+        live = [i for i in range(len(seeds)) if edge[i]]
+        i = rng.choices(live, [weight[i] for i in live])[0]
+        cell = edge[i].pop(rng.randrange(len(edge[i])))
+        if cell not in owner:
+            owner[cell] = i
+            edge[i] += [near for near in _neighbours(cell, size) if near not in owner]
     return owner
 
 
@@ -298,6 +318,12 @@ def generate(rng: random.Random, size: int, stars: int = 1, max_tries: int = 200
     if ((size + 1) // 2) ** 2 < size * stars:       # one star to a 2 x 2 block
         raise ValueError(nowhere)
     moves = max_moves if max_moves is not None else size * size
+    # Large grids with regions of like size nearly all have many solutions, so
+    # there the sizes are made to differ. It makes the puzzles a little easier.
+    if stars == 1:
+        uneven = 2 if size > 12 else 0
+    else:
+        uneven = 4 if size > 10 else 0
     for _ in range(max_tries):
         try:
             placed = next(_matrix(size, size, stars, []).solutions(
@@ -307,7 +333,7 @@ def generate(rng: random.Random, size: int, stars: int = 1, max_tries: int = 200
         if placed is None:
             raise ValueError(nowhere)
         answer = [(r % size, r // size) for r in placed]
-        owner = _grow(rng, size, answer)
+        owner = _grow(rng, size, answer, uneven)
         owner = _join(rng, size, owner, len(answer), stars)
         if owner is None:
             continue

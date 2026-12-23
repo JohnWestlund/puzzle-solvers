@@ -184,6 +184,18 @@ def test_generated_puzzles_are_unique_connected_and_repeatable(size, stars):
     assert again.to_text() == puzzle.to_text() and again.solve() == puzzle.solve()
 
 
+def test_large_grids_use_regions_of_unlike_size_and_stay_unique():
+    for seed in range(3):
+        puzzle = starbattle.generate(random.Random(seed), 14)
+        assert puzzle.count(2) == 1 and len(puzzle.regions) == 14
+        assert all(starbattle._connected(set(cells)) for cells in puzzle.regions.values())
+    rng = random.Random(1)
+    seeds = [(0, 0), (4, 4), (0, 4), (4, 0)]
+    owner = starbattle._grow(rng, 5, seeds, uneven=4)
+    assert len(owner) == 25 and [owner[c] for c in seeds] == [0, 1, 2, 3]
+    assert all(starbattle._connected({c for c, i in owner.items() if i == k}) for k in range(4))
+
+
 def test_generator_refuses_what_cannot_exist():
     for size, stars in ((2, 1), (3, 1), (7, 2), (6, 2), (5, 0), (0, 1), (9, 3)):
         with pytest.raises(ValueError):
