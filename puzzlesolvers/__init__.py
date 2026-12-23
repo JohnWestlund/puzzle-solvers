@@ -7,6 +7,7 @@ One small library with a shared core:
 * ``exact_cover`` Algorithm X with column capacities (the engine behind tiling)
 * ``tiling``      polyomino tiling (the old tangram.py), with rotation/reflection
 * ``numberlink``  Numberlink / Flow paths (the old connections.py)
+* ``starbattle``  Star Battle, on the exact cover engine
 
 Every puzzle type offers the same methods: ``from_text`` / ``to_text``,
 ``solutions(limit)``, ``solve()``, ``count(limit)``, ``check(solution)``,
@@ -16,7 +17,8 @@ Every puzzle type offers the same methods: ``from_text`` / ``to_text``,
 from .core import Rating, SearchBudgetExceeded, SearchStats, ramp
 from .exact_cover import ExactCover
 from .numberlink import Numberlink
+from .starbattle import StarBattle
 from .tiling import Piece, Tiling
 
 __all__ = ["ExactCover", "Numberlink", "Piece", "Rating", "SearchBudgetExceeded", "SearchStats",
-           "Tiling", "ramp"]
+           "StarBattle", "Tiling", "ramp"]

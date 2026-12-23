@@ -1,3 +1,4 @@
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -22,3 +23,12 @@ def test_old_tangram_command():
 def test_generate_commands():
     assert run("-m", "puzzlesolvers", "numberlink", "--generate", "6x6", "--seed", "1").returncode == 0
     assert run("-m", "puzzlesolvers", "tiling", "--generate", "6x4", "--seed", "1").returncode == 0
+
+
+def test_a_generated_tiling_line_can_be_pasted_back():
+    # seed 1 has pieces that start with a wall, which needs a backslash
+    out = run("-m", "puzzlesolvers", "tiling", "--generate", "6x6", "--holes", "4", "--seed", "1")
+    line = next(l for l in out.stdout.splitlines() if l.startswith("Puzzle: "))
+    assert "'\\-1," in line
+    again = run("-m", "puzzlesolvers", "tiling", *shlex.split(line[len("Puzzle: "):]))
+    assert again.returncode == 0, again.stderr

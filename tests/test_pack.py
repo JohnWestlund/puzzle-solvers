@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from puzzlesolvers import (Numberlink, Tiling, certify, deduce, difficulty, numberlink_sat, pack,
-                           rup, tiling)
+                           rup, starbattle, tiling)
 from puzzlesolvers.cnf import CNF
 from puzzlesolvers.numberlink import generate
 
@@ -136,10 +136,12 @@ def test_tiling_clauses_deduction_and_search_agree():
 
 
 @needs_sat
-@pytest.mark.parametrize("kind", ["numberlink", "tiling"])
+@pytest.mark.parametrize("kind", ["numberlink", "tiling", "starbattle"])
 def test_orientations_keep_the_answer_and_the_rating(kind):
     if kind == "numberlink":
         p = generate(random.Random(3), 9, 7, 8)
+    elif kind == "starbattle":
+        p = starbattle.generate(random.Random(3), 8)
     else:
         p = tiling.generate(random.Random(3), 6, 5, holes=2, unique=True)
     rating = difficulty.rate(p)
@@ -149,7 +151,8 @@ def test_orientations_keep_the_answer_and_the_rating(kind):
         assert difficulty.rate(turned) == rating
 
 
-PACKS = {"numberlink": [(6, 6), (10, 10)], "tiling": [(5, 5), (6, 6)]}
+PACKS = {"numberlink": [(6, 6), (10, 10)], "tiling": [(5, 5), (6, 6)],
+         "starbattle": [(6, 6), (8, 8)]}
 
 
 @pytest.fixture(scope="module", params=sorted(PACKS))
@@ -204,14 +207,41 @@ def test_pack_command_line(tmp_path):
     assert run("check-pack", str(files[0])).returncode == 1
 
 
+@needs_sat
+def test_star_battle_pack_options_and_forgeries():
+    two = pack.build("starbattle", [(8, 8)], 2, 1, stars=2)
+    assert pack.verify(json.loads(pack.dumps(two))) == []
+    assert [level["puzzle"]["stars"] for level in two["levels"]] == [2, 2]
+    for change in (lambda x: x["puzzle"].update(stars=1),
+                   lambda x: x["puzzle"].update(stars="2"),
+                   lambda x: x["puzzle"].pop("stars"),
+                   lambda x: x["puzzle"].update(grid="A,-1.B,B"),
+                   lambda x: x["solution"].pop(),
+                   lambda x: x["solution"][0].__setitem__(0, 7 - x["solution"][0][0]),
+                   lambda x: x.update(solution="stars"),
+                   lambda x: x.update(size="9x9")):
+        forged = copy.deepcopy(two)
+        change(forged["levels"][0])
+        assert pack.verify(forged)
+    for wrong in ({"stars": 0}, {"pairs": 3}, {"holes": 1}, {"pentominoes": True}):
+        with pytest.raises(ValueError):
+            pack.build("starbattle", [(8, 8)], 1, 1, **wrong)
+    with pytest.raises(ValueError):
+        pack.build("starbattle", [(8, 6)], 1, 1)
+    with pytest.raises(ValueError):
+        pack.build("numberlink", [(8, 8)], 1, 1, stars=2)
+
+
 def test_checking_a_pack_needs_no_extras(tmp_path):
     if not numberlink_sat.available():
         pytest.skip("python-sat not installed to build the pack")
     file = tmp_path / "p.json"
     file.write_text(pack.dumps(pack.build("numberlink", [(8, 8)], 2, 1)))
+    stars = tmp_path / "s.json"
+    stars.write_text(pack.dumps(pack.build("starbattle", [(8, 8)], 2, 1)))
     code = ("import sys; sys.modules['pysat'] = None; sys.modules['pysolvers'] = None\n"
             "from puzzlesolvers.cli import main\n"
-            f"sys.exit(main(['check-pack', {str(file)!r}]))")
+            f"sys.exit(main(['check-pack', {str(file)!r}]) or main(['check-pack', {str(stars)!r}]))")
     out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True)
     assert out.returncode == 0, out.stdout + out.stderr
 

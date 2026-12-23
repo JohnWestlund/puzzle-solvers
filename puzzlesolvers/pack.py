@@ -3,14 +3,15 @@
 A pack is JSON::
 
     {"format": "puzzle-solvers level pack", "version": 1,
-     "type": "numberlink" or "tiling", "seed": 1, "sizes": ["8x8"], "count": 5,
+     "type": "numberlink", "tiling" or "starbattle", "seed": 1, "sizes": ["8x8"], "count": 5,
      "levels": [{"level": 1, "size": "8x8", "puzzle": ..., "rating": ...,
                  "solution": ..., "proof": ...}, ...]}
 
-``puzzle`` is ``{"grid": text}`` for Numberlink and ``{"board", "pieces",
-"rotate", "reflect"}`` for tiling, in the grid text format. ``solution`` is
-``{label: [[x, y], ...]}`` or ``[[piece name, [[x, y], ...]], ...]``, with
-pieces named a, b, c ... in the order listed. ``rating`` is described in
+``puzzle`` is ``{"grid": text}`` for Numberlink, ``{"board", "pieces",
+"rotate", "reflect"}`` for tiling and ``{"grid": text, "stars": n}`` for Star
+Battle, in the grid text format. ``solution`` is ``{label: [[x, y], ...]}``,
+``[[piece name, [[x, y], ...]], ...]`` (pieces named a, b, c ... in the order
+listed) or ``[[x, y], ...]``, the stars. ``rating`` is described in
 :mod:`puzzlesolvers.difficulty` and ``proof`` in :mod:`puzzlesolvers.certify`.
 
 The same arguments give the same bytes (with the same python-sat version).
@@ -26,14 +27,15 @@ import json
 import random
 from typing import Callable, Sequence
 
-from . import certify, difficulty, numberlink, tiling
+from . import certify, difficulty, numberlink, starbattle, tiling
 from .core import is_cell
 from .numberlink import Numberlink
+from .starbattle import StarBattle
 from .tiling import PENTOMINOES, TETROMINOES, Tiling
 
 FORMAT = "puzzle-solvers level pack"
 VERSION = 1
-TYPES = ("numberlink", "tiling")
+TYPES = ("numberlink", "tiling", "starbattle")
 
 
 def load_puzzle(kind: str, spec: dict):
@@ -43,6 +45,8 @@ def load_puzzle(kind: str, spec: dict):
     if kind == "tiling":
         return Tiling.from_text(spec["board"], spec["pieces"], rotate=spec["rotate"],
                                 reflect=spec["reflect"])
+    if kind == "starbattle":
+        return StarBattle.from_text(spec["grid"], spec["stars"])
     raise ValueError(f"unknown puzzle type {kind!r}")
 
 
@@ -58,6 +62,8 @@ def load_solution(kind: str, data):
         if not isinstance(data, dict):
             raise ValueError("the solution is not a mapping from labels to paths")
         return {label: cells(path) for label, path in data.items()}
+    if kind == "starbattle":
+        return cells(data)
     if not isinstance(data, list):
         raise ValueError("the solution is not a list of placements")
     out = []
@@ -72,6 +78,8 @@ def load_solution(kind: str, data):
 def _dump_solution(kind: str, solution):
     if kind == "numberlink":
         return {label: [list(c) for c in path] for label, path in solution.items()}
+    if kind == "starbattle":
+        return sorted(list(c) for c in solution)
     return sorted([name, sorted(list(c) for c in cells)] for name, cells in solution)
 
 
@@ -104,15 +112,29 @@ def _make_tiling(rng, width: int, height: int, holes: int | None, pentominoes: b
     raise RuntimeError(f"{width}x{height}: {failure or 'no hole count fits the pieces'}")
 
 
+def _make_starbattle(rng, size: int, stars: int) -> dict:
+    return {"grid": starbattle.generate(rng, size, stars).to_text(), "stars": stars}
+
+
 def build(kind: str, sizes: Sequence[tuple[int, int]], count: int, seed: int,
           pairs: int | None = None, holes: int | None = None, pentominoes: bool = False,
-          progress: Callable[[str], None] | None = None) -> dict:
+          progress: Callable[[str], None] | None = None, stars: int | None = None) -> dict:
     """A pack of ``count`` puzzles of each size, ordered easiest to hardest."""
     if kind not in TYPES:
         raise ValueError(f"type must be one of {TYPES}")
     if count < 1 or not sizes:
         raise ValueError("need at least one size and a count of 1 or more")
-    if kind == "numberlink":
+    if stars is not None and kind != "starbattle":
+        raise ValueError("stars apply to starbattle only")
+    if kind == "starbattle":
+        if pairs is not None or holes is not None or pentominoes:
+            raise ValueError("pairs, holes and pentominoes do not apply to starbattle")
+        if any(w != h for w, h in sizes):
+            raise ValueError("starbattle grids are square")
+        stars = 1 if stars is None else stars
+        if stars < 1:
+            raise ValueError("need at least one star")
+    elif kind == "numberlink":
         if holes is not None or pentominoes:
             raise ValueError("holes and pentominoes apply to tiling only")
         if pairs is not None and pairs < 1:
@@ -133,6 +155,8 @@ def build(kind: str, sizes: Sequence[tuple[int, int]], count: int, seed: int,
             try:
                 if kind == "numberlink":
                     spec = _make_numberlink(rng, width, height, pairs)
+                elif kind == "starbattle":
+                    spec = _make_starbattle(rng, width, stars)
                 else:
                     spec = _make_tiling(rng, width, height, holes, pentominoes)
             except RuntimeError as error:
@@ -184,7 +208,7 @@ def dumps(pack: dict) -> str:
 def _fits(puzzle, size: str) -> bool:
     """Whether a puzzle is the size its level says."""
     width, height = map(int, size.split("x"))
-    if isinstance(puzzle, Numberlink):
+    if isinstance(puzzle, (Numberlink, StarBattle)):
         return (puzzle.width, puzzle.height) == (width, height)
     xs, ys = zip(*puzzle.board)         # holes may trim the board's outline
     return max(xs) - min(xs) < width and max(ys) - min(ys) < height

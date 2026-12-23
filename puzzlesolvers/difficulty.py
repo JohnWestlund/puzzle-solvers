@@ -25,6 +25,7 @@ import math
 from . import deduce, numberlink_sat
 from .core import SearchStats
 from .numberlink import Numberlink
+from .starbattle import StarBattle
 from .tiling import Piece, Tiling, canonical
 
 
@@ -39,9 +40,9 @@ def _turn(cell, k: int):
 
 
 def orientation(puzzle, k: int):
-    """The puzzle turned, with endpoints or pieces renamed in a fixed order and
-    each piece drawn a fixed way up, so that the result does not depend on how
-    the original named, listed or drew them."""
+    """The puzzle turned, with endpoints, pieces or regions renamed in a fixed
+    order and each piece drawn a fixed way up, so that the result does not depend
+    on how the original named, listed or drew them."""
     if isinstance(puzzle, Numberlink):
         cells = [(x, y) for y in range(puzzle.height) for x in range(puzzle.width)]
         x0 = min(_turn(c, k)[0] for c in cells)
@@ -68,6 +69,14 @@ def orientation(puzzle, k: int):
         return Tiling({(x - x0, y - y0) for x, y in board},
                       [Piece(f"p{i}", frozenset(s), n) for i, (s, n) in enumerate(shapes)],
                       rotate=puzzle.rotate, reflect=puzzle.reflect, use_all=puzzle.use_all)
+    if isinstance(puzzle, StarBattle):
+        turned = {_turn((x, y), k): label for y, row in enumerate(puzzle.grid)
+                  for x, label in enumerate(row)}
+        x0, y0 = min(x for x, _ in turned), min(y for _, y in turned)
+        width, height = (puzzle.height, puzzle.width) if k & 4 else (puzzle.width, puzzle.height)
+        names: dict = {}
+        return StarBattle([[f"r{names.setdefault(turned[x + x0, y + y0], len(names))}"
+                            for x in range(width)] for y in range(height)], puzzle.stars)
     raise TypeError(f"cannot rate {type(puzzle).__name__}")
 
 

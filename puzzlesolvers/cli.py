@@ -1,10 +1,12 @@
-"""Command line: python -m puzzlesolvers {numberlink,tiling,pack,check-pack} ...
+"""Command line: python -m puzzlesolvers {numberlink,tiling,starbattle,pack,check-pack} ...
 
 Examples
   python -m puzzlesolvers numberlink -g 'A,3,B.5.A,3,B'
   python -m puzzlesolvers numberlink --generate 7x7 --pairs 7 --seed 3
   python -m puzzlesolvers tiling -b '4.4' -p '2.2' '2.2'
   python -m puzzlesolvers tiling --generate 8x6 --holes 4 --unique --seed 1
+  python -m puzzlesolvers starbattle --generate 8x8 --seed 1
+  python -m puzzlesolvers starbattle -g 'A,A,B,B.A,C,B,B.C,C,C,B.D,D,C,B'
   python -m puzzlesolvers pack numberlink --sizes 8x8 10x10 --count 5 --seed 1 -o pack.json
   python -m puzzlesolvers check-pack pack.json
 
@@ -23,6 +25,8 @@ from . import difficulty, numberlink_sat, pack
 from .core import Rating
 from .numberlink import BACKENDS, LARGE, Numberlink
 from .numberlink import generate as generate_numberlink
+from .starbattle import StarBattle
+from .starbattle import generate as generate_starbattle
 from .tiling import PENTOMINOES, TETROMINOES, Tiling
 from .tiling import generate as generate_tiling
 
@@ -33,6 +37,12 @@ def _size(text: str) -> tuple[int, int]:
         return int(w), int(h)
     except ValueError:
         raise argparse.ArgumentTypeError("size must look like 7x7") from None
+
+
+def _quoted(text: str) -> str:
+    """A grid string as it can be pasted back: a leading "-" needs a backslash,
+    or it is taken for an option."""
+    return "'%s%s'" % ("\\" if text.startswith("-") else "", text)
 
 
 def _print_rating(r: Rating) -> None:
@@ -136,8 +146,8 @@ def tiling_main(argv: list[str] | None = None, prog: str | None = None) -> int:
                                  holes=args.holes, rotate=True, reflect=args.reflect,
                                  unique=args.unique)
         board, pieces = puzzle.to_text()
-        print("Puzzle: -b '%s' -p %s --rotate%s" % (board, " ".join(f"'{p}'" for p in pieces),
-                                                    " --reflect" if args.reflect else ""))
+        print("Puzzle: -b %s -p %s --rotate%s" % (_quoted(board), " ".join(map(_quoted, pieces)),
+                                                  " --reflect" if args.reflect else ""))
     else:
         puzzle = Tiling.from_text(args.board, args.pieces, rotate=args.rotate,
                                   reflect=args.reflect)
@@ -163,6 +173,53 @@ def tiling_main(argv: list[str] | None = None, prog: str | None = None) -> int:
     return 0 if n else 1
 
 
+def starbattle_main(argv: list[str] | None = None, prog: str | None = None) -> int:
+    ap = argparse.ArgumentParser(prog=prog, description="Star Battle solver")
+    src = ap.add_mutually_exclusive_group(required=True)
+    src.add_argument("-g", "--grid", help="the regions as a grid string, e.g. 'A,A,B.A,C,B.C,C,B'")
+    src.add_argument("--generate", type=_size, metavar="NxN", help="generate a unique puzzle")
+    ap.add_argument("--stars", type=int, default=1, help="stars in each row, column and region")
+    ap.add_argument("--seed", type=int, default=None)
+    ap.add_argument("-m", "--max", type=int, default=1, help="solutions to print (-1 for all)")
+    ap.add_argument("-c", "--color", action="store_true")
+    ap.add_argument("-v", "--verbose", action="count", default=0, help="also print the rating")
+    ap.add_argument("--difficulty", action="store_true",
+                    help="also print the difficulty as level packs score it")
+    ap.add_argument("--backend", choices=("auto", "builtin"), default="auto",
+                    help="SAT solver for --difficulty")
+    args = ap.parse_args(argv)
+    if args.max == 0:
+        ap.error("-m must be at least 1, or -1 for all")
+
+    try:
+        if args.generate:
+            w, h = args.generate
+            if w != h:
+                ap.error("Star Battle grids are square")
+            puzzle = generate_starbattle(random.Random(args.seed), w, args.stars)
+            print(f"Puzzle: -g {_quoted(puzzle.to_text())} --stars {args.stars}")
+        else:
+            puzzle = StarBattle.from_text(args.grid, args.stars)
+    except (RuntimeError, ValueError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    print(puzzle.render(color=args.color))
+    print()
+    limit = None if args.max < 0 else args.max
+    n = 0
+    for n, sol in enumerate(puzzle.solutions(limit), 1):
+        print(f"Solution {n}:")
+        print(puzzle.render(sol, color=args.color))
+        print()
+    if n == 0:
+        print("No solution.")
+    if args.verbose or args.generate:
+        _print_rating(puzzle.rate())
+    if args.difficulty and n:
+        _print_difficulty(puzzle, args.backend)
+    return 0 if n else 1
+
+
 def pack_main(argv: list[str] | None = None, prog: str | None = None) -> int:
     ap = argparse.ArgumentParser(
         prog=prog, description="Write a level pack: unique puzzles, easiest first, each with "
@@ -176,6 +233,7 @@ def pack_main(argv: list[str] | None = None, prog: str | None = None) -> int:
     ap.add_argument("--pairs", type=int, help="numberlink: pairs (default: about the side)")
     ap.add_argument("--holes", type=int, help="tiling: holes (default: about 1 cell in 7)")
     ap.add_argument("--pentominoes", action="store_true", help="tiling: 5-cell pieces")
+    ap.add_argument("--stars", type=int, help="starbattle: stars a row (default: 1)")
     args = ap.parse_args(argv)
     if not numberlink_sat.available():
         ap.error("level packs need python-sat: pip install python-sat")
@@ -184,7 +242,7 @@ def pack_main(argv: list[str] | None = None, prog: str | None = None) -> int:
         ap.error(f"cannot write {args.output}")          # before the slow part
     try:
         made = pack.build(args.type, args.sizes, args.count, args.seed, pairs=args.pairs,
-                          holes=args.holes, pentominoes=args.pentominoes,
+                          holes=args.holes, pentominoes=args.pentominoes, stars=args.stars,
                           progress=lambda line: print(line, file=sys.stderr, flush=True))
     except (RuntimeError, ValueError) as error:
         print(f"error: {error}", file=sys.stderr)
@@ -221,7 +279,7 @@ def check_pack_main(argv: list[str] | None = None, prog: str | None = None) -> i
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     commands = {"numberlink": numberlink_main, "flow": numberlink_main, "tiling": tiling_main,
-                "pack": pack_main, "check-pack": check_pack_main}
+                "starbattle": starbattle_main, "pack": pack_main, "check-pack": check_pack_main}
     if not argv or argv[0] not in commands:
         print(__doc__)
         return 2

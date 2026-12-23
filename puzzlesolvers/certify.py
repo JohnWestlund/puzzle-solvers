@@ -5,14 +5,15 @@ A certificate is a dictionary::
     {"encoding": 1, "cuts": [[v, ...], ...], "steps": [[lit, ...], ..., []]}
 
 It is checked against the SAT model of the puzzle, which is rebuilt from the
-puzzle itself (``numberlink_sat.Model`` or ``Tiling.cnf``). To that model are
+puzzle itself (``numberlink_sat.Model``, ``Tiling.cnf`` or ``StarBattle.cnf``).
+To that model are
 added:
 
 * **cuts** (Numberlink only): sets of edge variables that form closed loops.
   A path never closes a loop, so no solution uses all of them. The checker
   confirms that each set really is made of loops.
-* **the blocking clause**: at least one edge (or piece placement) of the
-  claimed solution is *not* used. Any second solution would satisfy it.
+* **the blocking clause**: at least one edge (or piece placement, or star) of
+  the claimed solution is *not* used. Any second solution would satisfy it.
 
 ``steps`` is a DRUP proof that all of this together cannot be satisfied, so no
 second solution exists. Making a certificate needs python-sat; checking one
@@ -27,6 +28,7 @@ from __future__ import annotations
 
 from . import numberlink_sat, rup
 from .numberlink import Numberlink
+from .starbattle import StarBattle
 from .tiling import Tiling
 
 ENCODING = 1
@@ -35,7 +37,7 @@ ENGINE = "cadical103"
 
 
 def _model(puzzle, solution):
-    """(clauses, the solution's variables, model or None for tiling)."""
+    """(clauses, the solution's variables, Numberlink's model or None)."""
     if isinstance(puzzle, Numberlink):
         model = numberlink_sat.Model(puzzle)
         index = {edge: v for v, edge in enumerate(model.edges, 1)}
@@ -46,7 +48,7 @@ def _model(puzzle, solution):
                 a, b = ay * w + ax, by * w + bx
                 used.add(index[min(a, b), max(a, b)])
         return model.clauses, sorted(used), model
-    if isinstance(puzzle, Tiling):
+    if isinstance(puzzle, (Tiling, StarBattle)):
         clauses, _ = puzzle.cnf()
         return clauses, puzzle.placement_vars(solution), None
     raise TypeError(f"no certificates for {type(puzzle).__name__}")

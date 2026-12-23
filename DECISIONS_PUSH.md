@@ -192,3 +192,22 @@ Each entry: what, why, how to undo.
   Solve if what is left is ready, but plays no notes.
 - **What:** once the solver has loaded, the light stays on while a new one
   starts after a cancel.
+
+## Step 6: Star Battle (2026-12-23)
+
+- **What:** the new puzzle type is Star Battle, in `puzzlesolvers/starbattle.py`,
+  with a command, level packs, rating and uniqueness proofs.
+- **Why it gives a player's code the most to do:** the whole input is a small
+  grid of letters; a plain search is twenty lines and works on small boards; and
+  from there each better idea pays off visibly (count stars per row, column and
+  region; use 2 x 2 blocks; notice that n regions lie inside n rows). Nothing
+  about it is special to the library, so `check` can judge any program's answer.
+- **Why it fits:** it needs no new search. Rows, columns and regions are exact
+  cover columns that need `stars` covers, and "no two stars touch" is one
+  capacity-1 column per 2 x 2 block.
+- **Also considered:** Sudoku (its solving code is well known), Nonograms,
+  Akari and Slitherlink (they do not fit exact cover).
+- **What:** built on `push/web-frontend`, the branch with all earlier work,
+  and not on `push/sat-backend`.
+- **Undo:** remove the module, its command and its branches in `pack.py`,
+  `difficulty.py` and `certify.py`. The web page does not offer it.
