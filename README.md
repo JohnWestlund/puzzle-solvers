@@ -110,7 +110,9 @@ Unique puzzles up to 14x14 take seconds or less with python-sat (seeds 0-49,
 
 `python tools/bench_generate.py` repeats the measurement. A seed gives the same
 puzzle without python-sat, more slowly (`--no-sat`, seeds 0-9): 12x12 median
-0.8 s, worst 1.9 s; 14x14 median 20 s, worst 92 s.
+0.8 s, worst 1.9 s; 14x14 median 20 s, worst 92 s. To solve grids this large
+without python-sat, pass `backend="builtin"` (`--backend builtin`): the default
+is then the plain search, which can take many minutes on one of them.
 
 ## Star Battle
 
@@ -158,7 +160,7 @@ stars at 12x12; 4-core cloud machine, Python 3.13):
 | 12x12 | 2 | 39 s | 134 s |
 | 12x12 | 3 | 0.6 s | 1.2 s |
 
-Much larger gets slow: 16x16 with one star takes up to a minute, and 14x14 with
+Much larger gets slow: 16x16 with one star can take a few minutes, and 14x14 with
 three stars may run far longer. With one star no region is a single square,
 which would give its star away. From 12x12 (one star) or 11x11 (more) the
 generator makes region sizes uneven. That keeps it fast but makes puzzles

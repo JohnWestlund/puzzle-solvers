@@ -95,8 +95,12 @@ def numberlink_main(argv: list[str] | None = None, prog: str | None = None) -> i
     print(puzzle.render(color=args.color))
     print()
     limit = None if args.max < 0 else args.max
+    backend = args.backend
+    if (args.generate and backend == "auto" and not numberlink_sat.available()
+            and puzzle.open_cells > LARGE):
+        backend = "builtin"        # the plain search may never finish what was just made
     n = 0
-    for n, sol in enumerate(puzzle.solutions(limit, backend=args.backend), 1):
+    for n, sol in enumerate(puzzle.solutions(limit, backend=backend), 1):
         print(f"Solution {n}:")
         print(puzzle.render(sol, color=args.color))
         print()
@@ -105,13 +109,12 @@ def numberlink_main(argv: list[str] | None = None, prog: str | None = None) -> i
     if args.verbose or args.generate:
         if puzzle.open_cells <= LARGE:
             _print_rating(puzzle.rate())
-        elif args.backend == "builtin" or numberlink_sat.available():
-            look = difficulty.rate(puzzle, "builtin" if args.backend == "builtin" else None)
+        else:
+            builtin = args.backend == "builtin" or not numberlink_sat.available()
+            look = difficulty.rate(puzzle, "builtin" if builtin else None)
             print(f"Difficulty: score {look['score']} (mean SAT conflicts {look['conflicts']}, "
                   f"look-ahead rounds {look['lookahead']['rounds']}, "
                   f"left open {look['lookahead']['undecided']})")
-        else:
-            print("Rating: needs python-sat for grids this large")
     if args.difficulty and n:
         _print_difficulty(puzzle, args.backend)
     return 0 if n else 1

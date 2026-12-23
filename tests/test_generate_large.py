@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from puzzlesolvers import Numberlink, numberlink_sat
+from puzzlesolvers import Numberlink, numberlink_sat, pack
 from puzzlesolvers.cli import numberlink_main
 from puzzlesolvers.numberlink import generate, mixed_cover
 from test_numberlink import brute_colorings, colorings
@@ -148,3 +148,17 @@ def test_a_very_deep_proof_is_a_problem_not_a_crash():
 def test_cli_reports_an_impossible_request(capsys):
     assert numberlink_main(["--generate", "10x10", "--pairs", "40"]) == 1
     assert "error:" in capsys.readouterr().err
+
+
+def test_without_python_sat_nothing_large_falls_back_to_the_plain_search(monkeypatch, capsys):
+    """The plain search can take many minutes on one grid this size."""
+    def never(*args, **kwargs):
+        raise AssertionError("the plain search was used")
+
+    monkeypatch.setattr(numberlink_sat, "_Solver", None)
+    monkeypatch.setattr(Numberlink, "_search", never)
+    made = pack.build("numberlink", [(10, 10)], 1, 4)
+    assert pack.verify(made) == []
+    assert numberlink_main(["--generate", "10x10", "--seed", "1", "--difficulty"]) == 0
+    out = capsys.readouterr().out
+    assert "Solution 1:" in out and "Difficulty: score" in out and "needs python-sat" not in out

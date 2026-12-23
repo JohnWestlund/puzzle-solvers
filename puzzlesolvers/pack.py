@@ -186,7 +186,10 @@ def build(kind: str, sizes: Sequence[tuple[int, int]], count: int, seed: int,
             if key in seen:
                 continue
             seen.add(key)
-            solution = next(puzzle.solutions(1))
+            # without python-sat the default backend is the plain search, which
+            # can take many minutes on one large grid
+            solution = next(puzzle.solutions(1, backend="builtin")
+                            if engine and kind == "numberlink" else puzzle.solutions(1))
             levels.append({
                 "level": 0,
                 "size": f"{width}x{height}",

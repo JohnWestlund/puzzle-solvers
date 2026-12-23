@@ -12,7 +12,7 @@ const TYPES = {
   ".json": "application/json", ".svg": "image/svg+xml", ".txt": "text/plain",
 };
 
-test("an update reaches visitors, and one copy leaves another's offline files alone", async ({ context }) => {
+test("an update reaches visitors, and one copy leaves another's offline files alone", async ({ context, browserName }) => {
   test.setTimeout(180_000);
   let version = 1;
   let down = false;
@@ -56,10 +56,10 @@ test("an update reaches visitors, and one copy leaves another's offline files al
 
     version = 2;
     const old = await visit("/a/");
-    // The new version is waiting for this page to close. WebKit sometimes finds
-    // it from the page load itself and has it in charge already, with the old
-    // store gone; then there is nothing left to wait for.
-    await old.evaluate(async () => {
+    // The new version waits for this page to close. Only WebKit is let off: it
+    // sometimes finds it from the page load itself and has it in charge already,
+    // with the old store gone, and then there is nothing left to wait for.
+    await old.evaluate(async (early) => {
       const registration = await navigator.serviceWorker.ready;
       await registration.update();
       const inPlace = async () => {
@@ -67,10 +67,10 @@ test("an update reaches visitors, and one copy leaves another's offline files al
           .filter((name) => name.startsWith(`puzzle-solvers ${registration.scope} `));
         return !registration.installing && mine.length === 1 && mine[0].endsWith(" next");
       };
-      while (!registration.waiting && !await inPlace()) {
+      while (!registration.waiting && !(early && await inPlace())) {
         await new Promise((done) => setTimeout(done, 100));
       }
-    });
+    }, browserName === "webkit");
     await old.close();                        // the new version takes over now
     await expect(async () => {
       const page = await visit("/a/");
