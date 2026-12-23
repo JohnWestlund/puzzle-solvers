@@ -78,8 +78,8 @@
         <summary>More shapes (5 squares)</summary>
         <div id="palette-more" class="palette" role="group" aria-label="Add a 5-square shape"></div>
       </details>
-      <p class="coverage" id="area" role="status"></p>
       <ul id="pieces" class="pieces" aria-label="Your pieces"></ul>
+      <p class="coverage" id="area" role="status"></p>
       <div class="row">
         <label><input type="checkbox" id="rotate" checked> Pieces may turn</label>
         <label><input type="checkbox" id="reflect"> Pieces may flip over</label>
@@ -116,7 +116,8 @@
       <summary>Advanced: command line</summary>
       <p>You don’t need this to use the page. It is for the command line version of this
          solver, which is free on
-         <a href="https://github.com/JohnWestlund/puzzle-solvers" rel="noopener noreferrer">GitHub</a>.</p>
+         <a href="https://github.com/JohnWestlund/puzzle-solvers" target="_blank"
+            rel="noopener noreferrer">GitHub (opens a new tab)</a>.</p>
       <p class="hint">The full command:</p>
       <pre id="command" tabindex="0" aria-label="The full command"></pre>
       <label for="text">Your puzzle as command line text (you can also paste one here)</label>
@@ -126,6 +127,7 @@
         <button type="button" id="use-text">Draw this text</button>
         <button type="button" id="copy-text">Copy text</button>
       </div>
+      <p id="copied-text" class="hint" role="status"></p>
     </details>
   </section>
 </main>

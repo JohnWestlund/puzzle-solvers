@@ -69,8 +69,10 @@ const pieceTexts = (pieces = state.tiling.pieces) =>
 // A piece with nothing drawn yet would make text or a link that cannot be read.
 const drawnPieceTexts = () => pieceTexts(state.tiling.pieces.filter((p) => p.cells.length));
 
-/** A value the command line accepts: a leading "-" needs a backslash. */
-const quoted = (text) => `'${text.startsWith("-") ? "\\" : ""}${text}'`;
+/** A value the command line accepts: a leading "-" needs a backslash, and a
+ *  quote must not end the quoting (a shared link chooses the labels). */
+const quoted = (text) =>
+  `'${text.startsWith("-") ? "\\" : ""}${text.replaceAll("'", "'\\''")}'`;
 
 function puzzleText() {
   if (state.type === "numberlink") {
@@ -267,10 +269,13 @@ function drawGrid() {
 
 /** One line saying what a tap on the grid will do now. */
 function showNext() {
+  // a finger cannot drag on a grid that it has to swipe
+  const taps = gridEl.classList.contains("pans") && matchMedia("(pointer: coarse)").matches;
+  const act = taps ? "Tap" : "Tap or drag";
   let text;
-  if (state.type === "tiling") text = "Tap or drag to cut holes in the board.";
-  else if (tool() === "wall") text = "Tap or drag to add walls.";
-  else if (tool() === "erase") text = "Tap or drag to rub out.";
+  if (state.type === "tiling") text = `Optional: ${act.toLowerCase()} to cut holes in the board.`;
+  else if (tool() === "wall") text = `${act} to add walls.`;
+  else if (tool() === "erase") text = `${act} to rub out.`;
   else {
     const letter = nextLetter();
     text = countOf(letter) ? `Next tap places the second ${letter}.` : `Next tap places ${letter}.`;
@@ -543,6 +548,7 @@ function picture_of(cells) {
   const box = document.createElement("span");
   box.className = "shape";
   box.setAttribute("aria-hidden", "true");
+  box.style.setProperty("--span", Math.max(width, height));
   box.style.gridTemplateColumns = `repeat(${width}, var(--dot))`;
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
@@ -552,6 +558,19 @@ function picture_of(cells) {
     }
   }
   return box;
+}
+
+/** The shape in words, for a screen reader. */
+function shapeWords(cells) {
+  const x0 = Math.min(...cells.map((c) => c[0]));
+  const rows = new Map();
+  for (const [x, y] of [...cells].sort((a, b) => a[1] - b[1] || a[0] - b[0])) {
+    if (!rows.has(y)) rows.set(y, []);
+    rows.get(y).push(x - x0 + 1);
+  }
+  const y0 = Math.min(...rows.keys());
+  return `${cells.length} square${cells.length === 1 ? "" : "s"}. ` + [...rows].map(([y, columns]) =>
+    `Row ${y - y0 + 1}: column${columns.length === 1 ? "" : "s"} ${columns.join(", ")}.`).join(" ");
 }
 
 function button(text, className, run) {
@@ -597,10 +616,14 @@ function editor(piece, i) {
     for (let x = 0; x < width; x++) {
       const square = button("", "", () => {
         if (brush?.moved) return;                 // the drag has done it
-        if (!paintSquare(piece, square.dataset.key, square.getAttribute("aria-pressed") !== "true")) return;
-        changed({ pieces: true });
+        const value = square.getAttribute("aria-pressed") !== "true";
+        if (!paintSquare(piece, square.dataset.key, value)) return;
+        square.setAttribute("aria-pressed", value);
+        changed({ quiet: !value });
         juice.tick();
+        makeRoom(piece);
       });
+      square.tabIndex = x || y ? -1 : 0;          // Tab goes past; arrows move
       square.dataset.key = `${i}:${x},${y}`;
       square.setAttribute("aria-pressed", filled.has(`${x},${y}`));
       square.setAttribute("aria-label", `Row ${y + 1}, column ${x + 1}`);
@@ -608,6 +631,54 @@ function editor(piece, i) {
     }
   }
   return shape;
+}
+
+/** Draw the list again only if the piece now needs a bigger grid, keeping the
+ *  place: otherwise a tap would move the squares under the finger. */
+function makeRoom(piece) {
+  const grid = itemOf(piece)?.querySelector(".piece-grid");
+  if (!grid) return;
+  const shown = grid.dataset.size.split(",").map(Number);
+  if (room(piece).every((side, axis) => side <= shown[axis])) return;
+  const { scrollLeft, scrollTop } = grid;
+  drawPieces();
+  const next = itemOf(piece).querySelector(".piece-grid");
+  [next.scrollLeft, next.scrollTop] = [scrollLeft, scrollTop];
+}
+
+/** Whether the drawing grid must be swiped to be seen, so touch cannot paint. */
+function fitEditor() {
+  const grid = $("pieces").querySelector(".piece-grid");
+  grid?.classList.toggle("pans", grid.scrollWidth > grid.clientWidth
+    || grid.scrollHeight > grid.clientHeight || grid.offsetHeight > window.innerHeight * 0.5);
+}
+
+/** A blank piece that was left behind is nothing: take it out. */
+function dropBlanks(keep = null) {
+  const kept = state.tiling.pieces.filter((p) => p.cells.length || p === keep);
+  if (kept.length === state.tiling.pieces.length) return false;
+  if (editing && !kept.includes(editing)) editing = null;
+  state.tiling.pieces = kept;
+  return true;
+}
+
+/** Open a piece's drawing grid, with a spare column and row on every side. */
+function openEditor(piece) {
+  for (const axis of [0, 1]) {
+    const least = Math.min(...piece.cells.map((c) => c[axis]));
+    const most = Math.max(...piece.cells.map((c) => c[axis]));
+    if (least === 0 && most + 1 < MAX_SIDE) piece.cells = piece.cells.map((c) => c.map((v, i) => v + (i === axis)));
+  }
+  editing = piece;
+  // opening changes nothing about the puzzle, so an answer stays on the board
+  if (dropBlanks(piece)) changed({ pieces: true, quiet: true });
+  else drawPieces();
+  focusSquare(itemOf(piece).querySelector(".piece-grid button"));
+}
+
+function focusSquare(square) {
+  for (const other of square.parentElement.children) other.tabIndex = other === square ? 0 : -1;
+  square.focus();
 }
 
 function setCount(piece, wanted) {
@@ -635,6 +706,11 @@ function drawPieces() {
     else {
       body = piece.cells.length ? picture_of(piece.cells) : document.createElement("span");
       if (!piece.cells.length) body.textContent = "No squares yet";
+      else {
+        body.removeAttribute("aria-hidden");
+        body.setAttribute("role", "img");
+        body.setAttribute("aria-label", shapeWords(piece.cells));
+      }
     }
 
     const controls = document.createElement("div");
@@ -648,7 +724,9 @@ function drawPieces() {
     const step = (by) => {
       if (!setCount(piece, piece.count + by)) return;
       count.value = piece.count;
+      const had = document.activeElement === fewer;
       fewer.disabled = piece.count <= 1;
+      if (had && fewer.disabled) more.focus();    // a disabled button loses it
       juice.tick();
     };
     const fewer = button("−", "fewer", () => step(-1));
@@ -667,9 +745,7 @@ function drawPieces() {
     actions.className = "row";
     const edit = button(open ? "Done" : "Edit shape", open ? "done" : "edit", () => {
       if (!open) {
-        editing = piece;
-        drawPieces();
-        itemOf(piece).querySelector(".piece-grid button").focus();
+        openEditor(piece);
         return;
       }
       editing = null;
@@ -696,7 +772,13 @@ function drawPieces() {
     list.append(li);
   });
   namePieces();
-  if (focused) list.querySelector(`[data-key="${focused}"]`)?.focus();
+  fitEditor();
+  if (!focused) return;
+  const next = list.querySelector(`[data-key="${focused}"]`);
+  if (next?.closest(".piece-grid")) {
+    for (const other of next.parentElement.children) other.tabIndex = other === next ? 0 : -1;
+  }
+  next?.focus({ preventScroll: true });
 }
 
 /** Letters follow the counts: a piece used three times takes three letters. */
@@ -719,9 +801,27 @@ function namePieces() {
 }
 
 // A drag fills or empties squares of the piece being drawn.
+// Arrows move about the drawing grid, and Escape is Done.
+$("pieces").addEventListener("keydown", (event) => {
+  const square = event.target.closest(".piece-grid button");
+  if (!square || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (event.key === "Escape") {
+    event.stopPropagation();
+    square.closest(".piece").querySelector(".done").click();
+    return;
+  }
+  const by = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
+  if (!by) return;
+  event.preventDefault();
+  const [x, y] = square.dataset.key.split(":")[1].split(",").map(Number);
+  const next = square.parentElement.querySelector(`[data-key$=":${x + by[0]},${y + by[1]}"]`);
+  if (next) focusSquare(next);
+});
+
 $("pieces").addEventListener("pointerdown", (event) => {
   const square = event.target.closest(".piece-grid button");
   if (!square || event.button !== 0 || !editing) return;
+  if (event.pointerType === "touch" && square.parentElement.classList.contains("pans")) return;
   brush = {
     piece: editing, value: square.getAttribute("aria-pressed") !== "true",
     start: square, last: square.dataset.key, moved: false,
@@ -731,7 +831,17 @@ window.addEventListener("pointermove", (event) => {
   if (!brush || !(event.buttons & 1)) return;
   const square = document.elementFromPoint(event.clientX, event.clientY)?.closest(".piece-grid button");
   if (!square || square.dataset.key === brush.last) return;
-  const squares = brush.moved ? [square] : [brush.start, square];
+  const grid = brush.start.parentElement;
+  if (square.parentElement !== grid) return;
+  // every square on the way, or a quick drag leaves gaps
+  const at = (key) => key.split(":")[1].split(",").map(Number);
+  const [from, to] = [at(brush.last), at(square.dataset.key)];
+  const steps = Math.max(Math.abs(to[0] - from[0]), Math.abs(to[1] - from[1]));
+  const squares = brush.moved ? [] : [brush.start];
+  for (let k = 1; k <= steps; k++) {
+    const [x, y] = from.map((v, i) => Math.round(v + (to[i] - v) * (k / steps)));
+    squares.push(grid.querySelector(`[data-key$=":${x},${y}"]`));
+  }
   brush.moved = true;
   brush.last = square.dataset.key;
   for (const el of squares) {
@@ -745,8 +855,7 @@ function endBrush(ended) {
   if (!ended || brush !== ended) return;         // a newer drag has begun
   brush = null;
   if (!ended.moved) return;
-  const shown = itemOf(ended.piece)?.querySelector(".piece-grid")?.dataset.size;
-  if (shown !== room(ended.piece).join()) drawPieces();     // it needs room to grow
+  makeRoom(ended.piece);
   checkReady({ quiet: !ended.value });
 }
 window.addEventListener("pointerup", () => {
@@ -777,6 +886,7 @@ function lockNow() {
 }
 
 function lockIn(event) {
+  if (brush?.moved) return;                       // a drag that ends outside
   if (!drawing || itemOf(drawing.piece)?.contains(event.target)) return;
   lockNow();
 }
@@ -784,7 +894,8 @@ function lockIn(event) {
 function areaText() {
   const need = openCells(state.tiling.cells).length;
   const have = state.tiling.pieces.reduce((sum, p) => sum + p.cells.length * p.count, 0);
-  const next = have < need ? ` Add ${need - have} more.` : have > need ? ` Remove ${have - need}.` : "";
+  const next = (have < need ? ` Add ${need - have} more.` : have > need ? ` Remove ${have - need}.` : "")
+    + (state.tiling.pieces.some((p) => !p.cells.length) ? " One piece is still blank." : "");
   return `The board has ${need} square${need === 1 ? "" : "s"} to cover; the pieces have ${have}.${next}`;
 }
 
@@ -824,6 +935,7 @@ function changed({ pieces = false, keepHash = false, quiet = false } = {}) {
   $("command").textContent = command();
   $("paste-error").textContent = "";
   $("copied").textContent = "";
+  $("copied-text").textContent = "";
   $("area").textContent = state.type === "tiling" ? areaText() : "";
   warnAboutSize();
   if (!drag?.moved && !brush?.moved) checkReady({ quiet });
@@ -867,7 +979,8 @@ function refresh({ keepHash = false } = {}) {
     return item;
   }));
   $("grid-help").textContent = tiling
-    ? "Tap a square, or press Space, to cut a hole or fill it again. Drag to paint. Arrow keys move."
+    ? "Tap a square, or press Space, to cut a hole or fill it again. Drag to paint. Arrow keys move, "
+      + "on the board and on a piece being drawn; Escape closes the piece."
     : "Tap an empty square to place the next letter, a letter to remove it. "
       + "Keys: arrows move, a to z place a letter, # makes a wall, Delete clears.";
   $("grid-help").textContent += " On a touch screen, swiping a grid too big to show whole moves it.";
@@ -1140,12 +1253,12 @@ async function keepForOffline() {
 
 // ------------------------------------------------------------------ controls
 
-async function copy(text, done, otherwise) {
+async function copy(text, note, done, otherwise) {
   try {
     await navigator.clipboard.writeText(text);
-    $("copied").textContent = done;
+    $(note).textContent = done;
   } catch {
-    $("copied").textContent = `Could not reach the clipboard. ${otherwise()}`;
+    $(note).textContent = `Could not reach the clipboard. ${otherwise()}`;
   }
 }
 
@@ -1195,6 +1308,12 @@ $("reflect").addEventListener("change", () => { state.tiling.reflect = $("reflec
 
 /** Add a ready-made shape by name, or with no name a blank one to draw. */
 function choose(name) {
+  const blank = state.tiling.pieces.find((p) => !p.cells.length);
+  if (!name && blank) {                       // one blank is enough
+    openEditor(blank);
+    return;
+  }
+  dropBlanks();
   const piece = addPiece(name ? openCells(parseGrid(PRESETS[name])) : []);
   if (!piece) {
     announce(`No more than ${MAX_PIECES} pieces.`);
@@ -1251,19 +1370,22 @@ $("use-text").addEventListener("click", () => {
   refresh();
   announce("Puzzle drawn from the text.");
 });
-$("copy-text").addEventListener("click", () => copy(puzzleText(), "Text copied.", () => {
+$("copy-text").addEventListener("click", () => copy(puzzleText(), "copied-text", "Text copied.", () => {
   $("text").value = puzzleText();
   $("text").select();
-  return "The text is selected above: copy it from there.";
+  return "The text is selected in the box above: copy it from there.";
 }));
 $("copy-link").addEventListener("click", () => {
   const link = linkFor();
   history.replaceState(null, "", link);
-  copy(link, "Link copied.",
+  copy(link, "copied", "Link copied.",
     () => "The link is now in the address bar: copy it from there.");
 });
 
-$("solve").addEventListener("click", solve);
+$("solve").addEventListener("click", () => {
+  if (state.type === "tiling" && dropBlanks()) changed({ pieces: true, quiet: true });
+  solve();
+});
 $("show-all").addEventListener("click", showAll);
 juice.sound.on = $("sound").checked;
 $("sound").addEventListener("change", () => {
@@ -1289,7 +1411,7 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && busy) cancel();
 });
 window.addEventListener("hashchange", loadLink);
-window.addEventListener("resize", fitCells);
+window.addEventListener("resize", () => { fitCells(); showNext(); fitEditor(); });
 
 const announcer = document.createElement("p");
 announcer.id = "announce";

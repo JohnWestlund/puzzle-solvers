@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { addShape, advanced, cell, expect, finished, hard, kind, open, paste, setSize, solve, test } from "./helpers.mjs";
@@ -268,7 +269,7 @@ test("a link carries the puzzle", async ({ page }) => {
     const shown = await page.locator("#text").inputValue();
     await advanced(page);
     await page.click("#copy-text");
-    await expect(page.locator("#copied")).toContainText(/copied|clipboard/);
+    await expect(page.locator("#copied-text")).toContainText(/copied|clipboard/);
     await page.click("#copy-link");
     const link = page.url();
     expect(link).toContain("#");
@@ -450,4 +451,109 @@ test("the line above the grid says what a tap will do", async ({ page }) => {
   await expect(next).toHaveText("Next tap places B.");
   await page.check('input[name="tool"][value="wall"]');
   await expect(next).toHaveText("Tap or drag to add walls.");
+});
+
+test("a label with a quote cannot put anything else into the command", async ({ page }) => {
+  await open(page, "./#g=A,'%26id%26',B.B,'%26id%26',A");
+  await advanced(page);
+  const command = await page.locator("#command").textContent();
+  // what a shell makes of the arguments: one grid, nothing run
+  const words = execFileSync("sh", ["-c",
+    `printf '%s\\n' ${command.replace("python -m puzzlesolvers ", "")}`]).toString().trim().split("\n");
+  expect(words).toEqual(["numberlink", "-g", "A,'&id&',B.B,'&id&',A"]);
+  const shown = await page.locator("#text").inputValue();
+  await paste(page, `-g ${command.split(" -g ")[1]}`);      // and the page reads it back
+  await expect(page.locator("#text")).toHaveValue(shown);
+});
+
+test("wide and tall pieces stay on a narrow screen", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await open(page);
+  const inside = () => page.evaluate(() => {
+    const box = document.querySelector("#tools-tiling").getBoundingClientRect();
+    const card = document.querySelector("#pieces .piece").getBoundingClientRect();
+    const [minus, plus] = [".fewer", ".more"].map((s) => document.querySelector(s).getBoundingClientRect());
+    return document.documentElement.scrollWidth <= window.innerWidth
+      && card.left >= box.left - 1 && card.right <= box.right + 1 && Math.abs(minus.top - plus.top) < 2;
+  });
+  for (const piece of ["10", "30", "1.1.1.1.1.1.1.1.1.1.1.1"]) {
+    await open(page, `./#b=12.12&p=${piece}`);
+    expect(await inside(), piece).toBe(true);
+    await page.click(".piece .edit");
+    expect(await inside(), `${piece}, editing`).toBe(true);
+    await page.goto("about:blank");
+  }
+  // a grid to be swiped is not painted by a finger; a small one is
+  await open(page, "./#b=12.12&p=1.1.1.1.1.1.1.1.1.1.1.1");
+  await page.click(".piece .edit");
+  await expect(page.locator(".piece-grid")).toHaveClass(/pans/);
+  await page.getByRole("button", { name: "Done drawing piece a" }).click();
+  await page.click("#add-piece");
+  await expect(page.locator(".piece.editing .piece-grid")).not.toHaveClass(/pans/);
+});
+
+test("a tap in the drawing grid does not move it", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await open(page, "./#b=6.6&p=1.1.1.1.1.1.1.1.1.1.1.1");
+  await page.click(".piece .edit");
+  const square = page.getByRole("button", { name: "Row 11, column 3" });
+  await page.locator(".piece-grid").evaluate((el) => {
+    el.scrollIntoView({ block: "center" });
+    el.scrollTop = el.scrollHeight;
+  });
+  const before = await square.boundingBox();
+  await page.mouse.click(before.x + before.width / 2, before.y + before.height / 2);
+  await expect(square).toHaveAttribute("aria-pressed", "true");
+  const after = await square.boundingBox();
+  expect(Math.abs(after.y - before.y)).toBeLessThan(1);
+  await square.click();                                     // and growing keeps the place too
+  await page.getByRole("button", { name: "Row 13, column 4" }).click();
+  expect(await page.locator(".piece-grid").evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+});
+
+test("a drawn piece is described in words, and the keyboard draws it", async ({ page }) => {
+  await open(page);
+  await page.check('input[name="type"][value="tiling"]');
+  await page.click("#add-piece");
+  await page.keyboard.press(" ");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press(" ");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press(" ");
+  await page.keyboard.press("Tab");                          // past the grid at once
+  await expect(page.getByLabel("How many of piece a")).toBeFocused();
+  await page.getByRole("button", { name: "Row 2, column 2" }).focus();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".piece-grid")).toHaveCount(0);
+  await expect(page.getByRole("img", { name: "3 squares. Row 1: columns 1, 2. Row 2: column 2." }))
+    .toBeVisible();
+  // an L shape can be grown to the left or above once it is edited again
+  await page.click(".piece .edit");
+  await expect(page.getByRole("button", { name: "Row 1, column 1" }))
+    .toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByRole("button", { name: "Row 2, column 2" }))
+    .toHaveAttribute("aria-pressed", "true");
+});
+
+test("one blank piece at most, and none left behind", async ({ page }) => {
+  await open(page);
+  await page.check('input[name="type"][value="tiling"]');
+  await setSize(page, 2, 2);
+  for (let i = 0; i < 3; i++) await page.click("#add-piece");
+  await expect(page.locator("#pieces .piece")).toHaveCount(1);
+  await expect(page.locator("#area")).toContainText("One piece is still blank.");
+  await addShape(page, "O tetromino");
+  await expect(page.locator("#pieces .piece")).toHaveCount(1);
+  await page.click("#add-piece");
+  await page.click("#solve");                                // the blank one is dropped
+  await finished(page);
+  await expect(page.locator("#status")).toContainText("only solution");
+  await expect(page.locator("#pieces .piece")).toHaveCount(1);
+});
+
+test("minus keeps the keyboard's place when it reaches one", async ({ page }) => {
+  await open(page, "./#b=4.4&p=2.2&p=2.2");
+  await page.getByRole("button", { name: "One fewer of piece a" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "One more of piece a" })).toBeFocused();
 });

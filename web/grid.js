@@ -104,11 +104,11 @@ export function openCells(rows) {
 // Split a command line into words, honouring quotes.
 function words(line) {
   const out = [];
-  const pattern = /'([^']*)'|"([^"]*)"|([^\s'"]+)/g;
+  const pattern = /'([^']*)'|"([^"]*)"|\\(.)|([^\s'"\\]+)/g;
   let match;
   let end = -1;
   while ((match = pattern.exec(line)) !== null) {
-    const word = match[1] ?? match[2] ?? match[3];
+    const word = match[1] ?? match[2] ?? match[3] ?? match[4];
     if (match.index === end) out[out.length - 1] += word;
     else out.push(word);
     end = pattern.lastIndex;

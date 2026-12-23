@@ -447,7 +447,7 @@ test("nothing moves about when a puzzle becomes ready or is replayed", async ({ 
   const line = (await box(page, "#area")).height;
   await addShape(page, "Domino");
   await expect(page.locator("#area")).toHaveClass(/match/);
-  expect((await box(page, "#area")).height).toBe(line);
+  expect((await box(page, "#area")).height).toBeCloseTo(line, 2);    // Firefox rounds
 });
 
 test("a loaded puzzle lights Solve without a sound", async ({ page }) => {
@@ -498,4 +498,54 @@ test("with reduced motion nothing moves", async ({ page }) => {
   await setSize(page, 6, 5);
   await expect(page.locator("#solve.lit")).toHaveCount(0);
   expect(await page.evaluate(() => window.moves.length)).toBe(0);
+});
+
+test("drawing a piece by dragging ticks, finishing it clicks, and minus and plus tick", async ({ page }) => {
+  await page.check('input[name="type"][value="tiling"]');
+  await setSize(page, 3, 2);
+  await page.click("#add-piece");
+  const squares = page.locator(".piece.editing .piece-grid button");
+  await squares.first().scrollIntoViewIfNeeded();
+  const centre = async (i) => {
+    const at = await squares.nth(i).boundingBox();
+    return [at.x + at.width / 2, at.y + at.height / 2];
+  };
+  await forget(page);
+  await page.mouse.move(...await centre(0));
+  await page.mouse.down();
+  await page.mouse.move(...await centre(4), { steps: 2 });    // quick: nothing is skipped
+  await page.mouse.up();
+  await expect(page.locator('.piece.editing button[aria-pressed="true"]')).toHaveCount(5);
+  await expect(page.locator(".piece-grid button")).toHaveCount(30);        // it grew a column
+  expect((await sounds(page)).filter((s) => s === "tick").length).toBeGreaterThan(0);
+  expect(await sounds(page)).not.toContain("click");
+  await page.locator('[aria-label="Row 1, column 5"]').click();
+  await page.locator('[aria-label="Row 1, column 4"]').click();
+  await forget(page);
+  await page.getByRole("button", { name: "Done drawing piece a" }).click();
+  await expect.poll(() => sounds(page)).toEqual(["click"]);
+  expect(await moves(page, "settle")).toBe(1);
+  await expect(page.locator("#solve.lit")).toHaveCount(0);
+  await forget(page);
+  await page.getByRole("button", { name: "One more of piece a" }).click();
+  await expect(page.locator("#solve.lit")).toHaveCount(1);  // 2 x 3 squares fill 3 x 2
+  await expect.poll(() => sounds(page)).toEqual(["tick", "note", "note"]);
+  await forget(page);
+  await page.getByRole("button", { name: "One fewer of piece a" }).click();
+  expect(await sounds(page)).toEqual(["tick"]);
+});
+
+test("a drag that draws the last square needed lights Solve", async ({ page }) => {
+  await page.check('input[name="type"][value="tiling"]');
+  await setSize(page, 3, 1);
+  await page.click("#add-piece");
+  const squares = page.locator(".piece.editing .piece-grid button");
+  await squares.first().scrollIntoViewIfNeeded();
+  const from = await squares.nth(0).boundingBox();
+  const to = await squares.nth(2).boundingBox();
+  await page.mouse.move(from.x + 5, from.y + 5);
+  await page.mouse.down();
+  await page.mouse.move(to.x + 5, to.y + 5, { steps: 10 });
+  await page.mouse.up();
+  await expect(page.locator("#solve.lit")).toHaveCount(1);
 });
