@@ -140,7 +140,6 @@ def licence_index(entries) -> bytes:
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="release" content="__VERSION__">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Licences</title>
 <link rel="stylesheet" href="../style.css">
@@ -206,15 +205,15 @@ def files_for(engine: str) -> dict[str, bytes]:
     worker = (web / "sw.js").read_text(encoding="utf-8")
     digest.update(worker.encode())
     version = digest.hexdigest()[:16]
-    # Pages name their release, and that is what the worker checks them by: hosts
-    # often add to a page on the way out, and a hash would then refuse it.
-    pages = [name for name in out if name.endswith(".html")]
-    for name in pages:
-        out[name] = out[name].replace(b"__VERSION__", version.encode())
-    listed = {name: "" if name == "./" or name in pages else integrity(name, out[name])
-              for name in ["./", *sorted(out)]}
+    # The pages go inside the worker, which never fetches them: what a visitor is
+    # shown offline cannot be a half-uploaded or altered copy.
+    pages = {name: out[name].decode() for name in out if name.endswith(".html")}
+    listed = {name: integrity(name, out[name]) for name in sorted(out) if name not in pages}
+    pages[""] = pages["index.html"]                 # the folder's own address
+    pages["licences/"] = pages["licences/index.html"]
     out["sw.js"] = (worker.replace('"__VERSION__"', json.dumps(version))
-                    .replace("__FILES__", json.dumps(listed, indent=1))).encode()
+                    .replace("__FILES__", json.dumps(listed, indent=1))
+                    .replace("__PAGES__", json.dumps(pages))).encode()
     return out
 
 

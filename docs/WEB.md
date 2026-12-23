@@ -65,12 +65,16 @@ needs to:
   compressed. The two biggest files are already compressed by the build;
 - send `ETag` or `Last-Modified`, as almost every host does. Without either,
   storing the offline copy downloads every file a second time;
-- send the files **unchanged**, pages aside. A release is stored offline only
-  when every script, style and data file matches its hash (a page only has to
-  name its release, so a host may add to it). A host that minifies scripts or
-  styles would leave **returning visitors on the last release they stored**, and
-  new visitors without offline use: run the check under "Update it" after every
-  upload. Unpacking the `.gz` files in transit is fine.
+- send the scripts, styles and data files **unchanged**. A release is stored
+  offline only when each one matches its hash, so a host that minifies them would
+  leave **returning visitors on the last release they stored**, and new visitors
+  without offline use: run the check under "Update it" after every upload.
+  Unpacking the `.gz` files in transit is fine.
+
+The two HTML pages travel inside `sw.js`: the host's copies serve only a first
+visit, and whatever it adds to them or however it cuts them short is not stored.
+Stored pages are therefore served without the host's headers; the policy written
+inside the page still applies.
 
 Nothing was published or deployed while making this.
 
@@ -84,7 +88,8 @@ Nothing was published or deployed while making this.
    upload is only half done, visitors keep the last release.
 3. After uploading, check what the host really serves:
    `python tools/check_release.py https://your.host/folder/`. It reads only, and
-   lists every file that is not this build's.
+   lists every file that would stop the release being stored. A page the host has
+   added to is noted, not counted.
 4. To move to a new Pyodide, change `PYODIDE_VERSION` and its SHA-256 in
    `tools/build_web.py`, check the licence list, and run the tests. The
    python-sat wheel, if used, has to match Pyodide's Python.

@@ -271,10 +271,10 @@ judgement calls.
   themselves. (An earlier commit's title said nothing large fell back to the
   search: that was too broad.) **Undo / change:** make `auto` choose `builtin`
   above `LARGE` in `Numberlink.solutions`.
-- **The offline copy is all or nothing:** each file is checked against the
-  release's hash, and each page against the release's name (hosts add to pages).
-  A host that rewrites scripts or styles keeps returning visitors on the release
-  they have; `tools/check_release.py` finds that after an upload. **Undo:** drop
-  `integrity` and the name check in `web/sw.js`.
+- **The offline copy is all or nothing:** each script, style and data file is
+  checked against the release's hash, and the pages travel inside `sw.js`. A host
+  that rewrites scripts or styles keeps returning visitors on the release they
+  have; `tools/check_release.py` finds that after an upload. **Undo:** drop
+  `integrity` in `web/sw.js`, or fetch the pages again instead of `PAGES`.
 - **Difficulty words stay**, tiling included: the case for hiding them rested on
   a sentence that was too broad (small tiling boards do score "easy").

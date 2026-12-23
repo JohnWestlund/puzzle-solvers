@@ -1,18 +1,22 @@
 #!/usr/bin/env python3
-"""After an upload: does the published folder serve this release, whole?
+"""After an upload: will the published folder be stored as this release?
 
     python tools/check_release.py https://example.org/puzzles/
 
-Fetches every file of the page and compares it with what is in ``dist/web``, the
-way the service worker will: a page has to name its release, and everything else
-has to be byte for byte the same (a ``.gz`` file may arrive unpacked). Anything
-listed as wrong keeps visitors from getting this release offline.
+Asks for every file the service worker stores, the way a browser does, and
+compares it with what is in ``dist/web``. A line without "note:" keeps visitors
+from getting this release (or from running it). A "note:" line is a page the
+host has changed: a first visit sees the host's copy, later ones the page's own.
+It only reads. Brotli-compressed replies are not asked for, so not checked.
 """
 
 from __future__ import annotations
 
 import argparse
+import base64
 import gzip
+import hashlib
+import json
 import re
 import sys
 import urllib.request
@@ -21,30 +25,69 @@ from pathlib import Path
 DIST = Path(__file__).resolve().parent.parent / "dist" / "web"
 
 
+class _Redirects(urllib.request.HTTPRedirectHandler):
+    http_error_308 = urllib.request.HTTPRedirectHandler.http_error_302   # before 3.11
+
+
+def fetch(url: str, encoding: str) -> tuple[bytes, object]:
+    """The body as a browser would see it, and the reply's headers."""
+    request = urllib.request.Request(url, headers={
+        "Accept-Encoding": encoding, "Cache-Control": "no-cache",
+        "User-Agent": "release-check"})
+    with urllib.request.build_opener(_Redirects).open(request, timeout=60) as reply:
+        body = reply.read()
+        if reply.headers.get("Content-Encoding") in ("gzip", "x-gzip"):
+            body = gzip.decompress(body)
+        return body, reply.headers
+
+
+def _table(worker: str, name: str) -> dict:
+    start = worker.index(f"const {name} = ") + len(f"const {name} = ")
+    return json.JSONDecoder().raw_decode(worker, start)[0]
+
+
 def check(url: str, folder: Path = DIST) -> list[str]:
-    """The files that are not this release's, each with what is wrong."""
+    """One line for everything that is not this release's."""
     worker = (folder / "sw.js").read_text(encoding="utf-8")
     version = re.search(r'VERSION = "([0-9a-f]+)"', worker).group(1)
-    wrong = []
-    for path in sorted(p for p in folder.rglob("*") if p.is_file()):
-        name = path.relative_to(folder).as_posix()
-        mine = path.read_bytes()
-        request = urllib.request.Request(url.rstrip("/") + "/" + name,
-                                         headers={"Cache-Control": "no-cache"})
+    base = url.rstrip("/") + "/"
+    wrong: list[str] = []
+
+    def ask(name: str, encoding: str) -> tuple[bytes, object] | None:
         try:
-            with urllib.request.urlopen(request, timeout=60) as reply:
-                theirs = reply.read()
-                packed = reply.headers.get("Content-Encoding") == "gzip"
-        except OSError as error:
-            wrong.append(f"{name}: {error}")
-            continue
-        if packed:
-            theirs = gzip.decompress(theirs)
-        if name.endswith(".html"):
-            if version.encode() not in theirs:
-                wrong.append(f"{name}: a page of another release")
-        elif theirs != mine and not (name.endswith(".gz") and theirs == gzip.decompress(mine)):
-            wrong.append(f"{name}: differs from this build")
+            return fetch(base + name, encoding)
+        except Exception as error:          # whatever it is, a browser gets no file
+            line = f"{name or './'}: {error}"
+            if line not in wrong:
+                wrong.append(line)
+            return None
+
+    reply = ask("sw.js", "gzip")
+    if reply and version.encode() not in reply[0]:
+        wrong.append("sw.js: the host still serves another release")
+    for name, hashes in _table(worker, "FILES").items():
+        for encoding in ("gzip", "identity"):   # a host may keep a copy of each
+            reply = ask(name, encoding)
+            if not reply:
+                break
+            body, headers = reply
+            digest = "sha256-" + base64.b64encode(hashlib.sha256(body).digest()).decode()
+            if digest not in hashes.split():
+                wrong.append(f"{name}: differs from this build")
+            elif headers.get("Vary") == "*":
+                wrong.append(f"{name}: sent with 'Vary: *', which cannot be stored")
+            elif (name.endswith((".js", ".mjs"))
+                  and "javascript" not in headers.get("Content-Type", "")):
+                wrong.append(f"{name}: not sent as JavaScript")
+            else:
+                continue
+            break
+    for name, page in _table(worker, "PAGES").items():
+        reply = ask(name, "gzip")
+        if reply and b"</html>" not in reply[0]:
+            wrong.append(f"{name or './'}: the page is cut short")
+        elif reply and reply[0] != page.encode():
+            wrong.append(f"note: {name or './'}: the host has changed this page")
     return wrong
 
 
@@ -54,10 +97,11 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
     if not (DIST / "sw.js").is_file():
         ap.error("build the page first: python tools/build_web.py")
-    wrong = check(args.url)
-    for line in wrong:
+    lines = check(args.url)
+    for line in lines:
         print(line)
-    print(f"{len(wrong)} file(s) wrong" if wrong else "every file is this release's")
+    wrong = sum(not line.startswith("note:") for line in lines)
+    print(f"{wrong} thing(s) wrong" if wrong else "this release can be stored")
     return 1 if wrong else 0
 
 
