@@ -24,6 +24,8 @@ test("screenshots", async ({ page }, info) => {
   await page.click("#load-example");
   await solve(page);
   await page.screenshot({ ...still, path: `${folder}/${which}-tiling.png`, fullPage: true });
+  await page.getByRole("button", { name: "Edit shape of piece a" }).click();
+  await page.locator("#tools-tiling").screenshot({ ...still, path: `${folder}/${which}-pieces.png` });
   await paste(page, "A,3,B.5.A,3,B");
   await solve(page);
   await page.screenshot({ ...still, path: `${folder}/${which}-no-solution.png` });

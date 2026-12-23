@@ -84,6 +84,13 @@ function puzzleText() {
     + (t.rotate ? " --rotate" : "") + (t.reflect ? " --reflect" : "");
 }
 
+/** What to type to solve the same puzzle with the command line tool. */
+function command() {
+  const text = puzzleText();
+  const args = state.type === "numberlink" && !text.startsWith("-") ? `-g ${quoted(text)}` : text;
+  return `python -m puzzlesolvers ${state.type} ${args}`;
+}
+
 function request(op) {
   if (state.type === "numberlink") {
     return {
@@ -255,6 +262,20 @@ function drawGrid() {
     for (let x = 0; x < width; x++) paintCell(x, y, answer, order);
   }
   gridEl.classList.toggle("painting", state.type === "tiling" || tool() !== "letter");
+  showNext();
+}
+
+/** One line saying what a tap on the grid will do now. */
+function showNext() {
+  let text;
+  if (state.type === "tiling") text = "Tap or drag to cut holes in the board.";
+  else if (tool() === "wall") text = "Tap or drag to add walls.";
+  else if (tool() === "erase") text = "Tap or drag to rub out.";
+  else {
+    const letter = nextLetter();
+    text = countOf(letter) ? `Next tap places the second ${letter}.` : `Next tap places ${letter}.`;
+  }
+  if ($("next").textContent !== text) $("next").textContent = text;
 }
 
 function repaint(cells) {
@@ -363,7 +384,7 @@ function showReady() {
   if (!lit) {
     clearTimeout(cue.timer);
     cue.timer = null;
-  } else if (cue.wanted && !cue.timer && !drag?.moved) {
+  } else if (cue.wanted && !cue.timer && !drag?.moved && !brush?.moved) {
     // Letters are placed one by one, so wait for a pause; a piece after its click.
     cue.timer = setTimeout(() => {
       cue.timer = null;
@@ -509,72 +530,169 @@ gridEl.addEventListener("click", (event) => {
 
 // ---------------------------------------------------------------- the pieces
 
+let editing = null;       // the piece whose squares are open for drawing
+let brush = null;         // a drag over those squares
+
+/** A shape as a small picture. */
+function picture_of(cells) {
+  const x0 = Math.min(...cells.map((c) => c[0]));
+  const y0 = Math.min(...cells.map((c) => c[1]));
+  const width = Math.max(...cells.map((c) => c[0])) - x0 + 1;
+  const filled = new Set(cells.map(([x, y]) => `${x - x0},${y - y0}`));
+  const height = Math.max(...cells.map((c) => c[1])) - y0 + 1;
+  const box = document.createElement("span");
+  box.className = "shape";
+  box.setAttribute("aria-hidden", "true");
+  box.style.gridTemplateColumns = `repeat(${width}, var(--dot))`;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const dot = document.createElement("span");
+      if (filled.has(`${x},${y}`)) dot.className = "on";
+      box.append(dot);
+    }
+  }
+  return box;
+}
+
+function button(text, className, run) {
+  const el = document.createElement("button");
+  el.type = "button";
+  el.textContent = text;
+  el.className = className;
+  el.addEventListener("click", run);
+  return el;
+}
+
+/** Note the shape before the first change to it, for the click when it is done. */
+function startDrawing(piece) {
+  if (drawing?.piece !== piece) drawing = { piece, before: shapeText(piece.cells) };
+}
+
+/** Fill or empty one square of the piece being drawn. */
+function paintSquare(piece, key, value) {
+  const [x, y] = key.split(":")[1].split(",").map(Number);
+  const has = piece.cells.some(([a, b]) => a === x && b === y);
+  if (has === value) return false;
+  startDrawing(piece);
+  if (value) piece.cells.push([x, y]);
+  else piece.cells = piece.cells.filter(([a, b]) => a !== x || b !== y);
+  return true;
+}
+
+/** The drawing grid's size: at least 5 x 5, and always a spare column and row
+ *  to grow into. */
+const room = (piece) => [0, 1].map((axis) =>
+  Math.min(MAX_SIDE, Math.max(5, ...piece.cells.map((c) => c[axis] + 2))));
+
+/** The squares of the piece being drawn, as buttons. */
+function editor(piece, i) {
+  const filled = new Set(piece.cells.map((c) => c.join()));
+  const [width, height] = room(piece);
+  const shape = document.createElement("div");
+  shape.className = "piece-grid";
+  shape.dataset.size = room(piece).join();
+  shape.style.gridTemplateColumns = `repeat(${width}, var(--square))`;
+  shape.setAttribute("role", "group");
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const square = button("", "", () => {
+        if (brush?.moved) return;                 // the drag has done it
+        if (!paintSquare(piece, square.dataset.key, square.getAttribute("aria-pressed") !== "true")) return;
+        changed({ pieces: true });
+        juice.tick();
+      });
+      square.dataset.key = `${i}:${x},${y}`;
+      square.setAttribute("aria-pressed", filled.has(`${x},${y}`));
+      square.setAttribute("aria-label", `Row ${y + 1}, column ${x + 1}`);
+      shape.append(square);
+    }
+  }
+  return shape;
+}
+
+function setCount(piece, wanted) {
+  const others = state.tiling.pieces.reduce((sum, p) => sum + p.count, 0) - piece.count;
+  const before = piece.count;
+  piece.count = Math.max(1, Math.min(MAX_PIECES - others, Math.floor(wanted) || 1));
+  changed({ quiet: piece.count < before });
+  namePieces();
+  return piece.count !== before;
+}
+
 function drawPieces() {
   const list = $("pieces");
   const focused = document.activeElement?.closest?.("#pieces") && document.activeElement.dataset.key;
   list.replaceChildren();
   state.tiling.pieces.forEach((piece, i) => {
     const li = document.createElement("li");
-    li.className = "piece";
+    const open = piece === editing;
+    li.className = open ? "piece editing" : "piece";
     const title = document.createElement("p");
     title.className = "piece-title";
 
-    const filled = new Set(piece.cells.map((c) => c.join()));
-    // at least 4 x 4, and always a spare column and row to grow into
-    const width = Math.min(MAX_SIDE, Math.max(4, ...piece.cells.map((c) => c[0] + 2)));
-    const height = Math.min(MAX_SIDE, Math.max(4, ...piece.cells.map((c) => c[1] + 2)));
-    const shape = document.createElement("div");
-    shape.className = "piece-grid";
-    shape.style.gridTemplateColumns = `repeat(${width}, 1.75rem)`;
-    shape.setAttribute("role", "group");
-    for (let y = 0; y < height; y++) {
-      for (let x = 0; x < width; x++) {
-        const button = document.createElement("button");
-        button.type = "button";
-        button.dataset.key = `${i}:${x},${y}`;
-        button.setAttribute("aria-pressed", filled.has(`${x},${y}`));
-        button.setAttribute("aria-label", `Row ${y + 1}, column ${x + 1}`);
-        button.addEventListener("click", () => {
-          if (drawing?.piece !== piece) drawing = { piece, before: shapeText(piece.cells) };
-          if (filled.has(`${x},${y}`)) piece.cells = piece.cells.filter((c) => c.join() !== `${x},${y}`);
-          else piece.cells.push([x, y]);
-          changed({ pieces: true });
-          juice.tick();
-        });
-        shape.append(button);
-      }
+    let body;
+    if (open) body = editor(piece, i);
+    else {
+      body = piece.cells.length ? picture_of(piece.cells) : document.createElement("span");
+      if (!piece.cells.length) body.textContent = "No squares yet";
     }
 
     const controls = document.createElement("div");
-    controls.className = "row";
-    const label = document.createElement("label");
-    label.textContent = "How many ";
+    controls.className = "row stepper";
     const count = document.createElement("input");
     count.type = "number";
     count.min = 1;
     count.max = MAX_PIECES;
     count.value = piece.count;
     count.dataset.key = `${i}:count`;
-    count.addEventListener("change", () => {
-      const others = state.tiling.pieces.reduce((sum, p) => sum + p.count, 0) - piece.count;
-      const before = piece.count;
-      piece.count = Math.max(1, Math.min(MAX_PIECES - others, Math.floor(Number(count.value)) || 1));
+    const step = (by) => {
+      if (!setCount(piece, piece.count + by)) return;
       count.value = piece.count;
-      changed({ quiet: piece.count < before });
-      namePieces();
+      fewer.disabled = piece.count <= 1;
+      juice.tick();
+    };
+    const fewer = button("−", "fewer", () => step(-1));
+    fewer.dataset.key = `${i}:fewer`;
+    fewer.disabled = piece.count <= 1;
+    const more = button("+", "more", () => step(1));
+    more.dataset.key = `${i}:more`;
+    count.addEventListener("change", () => {
+      setCount(piece, Number(count.value));
+      count.value = piece.count;
+      fewer.disabled = piece.count <= 1;
     });
-    label.append(count);
-    const remove = document.createElement("button");
-    remove.type = "button";
-    remove.className = "remove";
-    remove.textContent = "Remove";
-    remove.addEventListener("click", () => {
-      state.tiling.pieces.splice(i, 1);
+    controls.append(fewer, count, more);
+
+    const actions = document.createElement("div");
+    actions.className = "row";
+    const edit = button(open ? "Done" : "Edit shape", open ? "done" : "edit", () => {
+      if (!open) {
+        editing = piece;
+        drawPieces();
+        itemOf(piece).querySelector(".piece-grid button").focus();
+        return;
+      }
+      editing = null;
+      if (!piece.cells.length) {                  // nothing was drawn
+        state.tiling.pieces.splice(state.tiling.pieces.indexOf(piece), 1);
+        drawing = null;
+        changed({ pieces: true, quiet: true });
+        $("add-piece").focus();
+        return;
+      }
+      lockNow();
+      drawPieces();
+      itemOf(piece).querySelector(".edit").focus();
+    });
+    edit.dataset.key = `${i}:edit`;
+    const remove = button("Remove", "remove", () => {
+      state.tiling.pieces.splice(state.tiling.pieces.indexOf(piece), 1);
+      if (editing === piece) editing = null;
       changed({ pieces: true, quiet: true });
       $("add-piece").focus();
     });
-    controls.append(label, remove);
-    li.append(title, shape, controls);
+    actions.append(edit, remove);
+    li.append(title, body, controls, actions);
     list.append(li);
   });
   namePieces();
@@ -585,23 +703,67 @@ function drawPieces() {
 function namePieces() {
   let index = 0;
   [...$("pieces").children].forEach((li, i) => {
+    const piece = state.tiling.pieces[i];
     const letter = pieceLetter(index);
-    index += state.tiling.pieces[i].count;
+    index += piece.count;
+    const name = (selector, text) => li.querySelector(selector)?.setAttribute("aria-label", text);
     li.querySelector(".piece-title").textContent = `Piece ${letter}`;
-    li.querySelector(".piece-grid").setAttribute("aria-label", `Shape of piece ${letter}`);
-    li.querySelector("input").setAttribute("aria-label", `How many of piece ${letter}`);
-    li.querySelector(".remove").setAttribute("aria-label", `Remove piece ${letter}`);
+    name(".piece-grid", `Shape of piece ${letter}`);
+    name("input", `How many of piece ${letter}`);
+    name(".fewer", `One fewer of piece ${letter}`);
+    name(".more", `One more of piece ${letter}`);
+    name(".edit", `Edit shape of piece ${letter}`);
+    name(".done", `Done drawing piece ${letter}`);
+    name(".remove", `Remove piece ${letter}`);
   });
 }
 
-// The piece being drawn square by square. There is no "done" button: it locks
-// in at the first tap or key press outside it.
+// A drag fills or empties squares of the piece being drawn.
+$("pieces").addEventListener("pointerdown", (event) => {
+  const square = event.target.closest(".piece-grid button");
+  if (!square || event.button !== 0 || !editing) return;
+  brush = {
+    piece: editing, value: square.getAttribute("aria-pressed") !== "true",
+    start: square, last: square.dataset.key, moved: false,
+  };
+});
+window.addEventListener("pointermove", (event) => {
+  if (!brush || !(event.buttons & 1)) return;
+  const square = document.elementFromPoint(event.clientX, event.clientY)?.closest(".piece-grid button");
+  if (!square || square.dataset.key === brush.last) return;
+  const squares = brush.moved ? [square] : [brush.start, square];
+  brush.moved = true;
+  brush.last = square.dataset.key;
+  for (const el of squares) {
+    if (!paintSquare(brush.piece, el.dataset.key, brush.value)) continue;
+    el.setAttribute("aria-pressed", brush.value);
+    changed({ quiet: !brush.value });
+    juice.tick({ limit: true });
+  }
+});
+function endBrush(ended) {
+  if (!ended || brush !== ended) return;         // a newer drag has begun
+  brush = null;
+  if (!ended.moved) return;
+  const shown = itemOf(ended.piece)?.querySelector(".piece-grid")?.dataset.size;
+  if (shown !== room(ended.piece).join()) drawPieces();     // it needs room to grow
+  checkReady({ quiet: !ended.value });
+}
+window.addEventListener("pointerup", () => {
+  if (!brush) return;
+  if (!brush.moved) brush = null;
+  else setTimeout(endBrush, 0, brush);           // after the click that may follow
+});
+window.addEventListener("pointercancel", () => endBrush(brush));
+
+// The piece being drawn square by square locks in at Done, or at the first tap
+// or key press outside it.
 let drawing = null;       // { piece, before: its shape when drawing began }
 
 const itemOf = (piece) => $("pieces").children[state.tiling.pieces.indexOf(piece)];
 
-function lockIn(event) {
-  if (!drawing || itemOf(drawing.piece)?.contains(event.target)) return;
+function lockNow() {
+  if (!drawing) return;
   const { piece, before } = drawing;
   drawing = null;
   if (!piece.cells.length || shapeText(piece.cells) === before) return;
@@ -614,10 +776,16 @@ function lockIn(event) {
   }, 0);
 }
 
+function lockIn(event) {
+  if (!drawing || itemOf(drawing.piece)?.contains(event.target)) return;
+  lockNow();
+}
+
 function areaText() {
   const need = openCells(state.tiling.cells).length;
   const have = state.tiling.pieces.reduce((sum, p) => sum + p.cells.length * p.count, 0);
-  return `The board has ${need} square${need === 1 ? "" : "s"} to cover; the pieces have ${have}.`;
+  const next = have < need ? ` Add ${need - have} more.` : have > need ? ` Remove ${have - need}.` : "";
+  return `The board has ${need} square${need === 1 ? "" : "s"} to cover; the pieces have ${have}.${next}`;
 }
 
 function addPiece(cells, count = 1) {
@@ -653,12 +821,13 @@ function changed({ pieces = false, keepHash = false, quiet = false } = {}) {
   if (pieces) drawPieces();
   drawGrid();
   $("text").value = puzzleText();
+  $("command").textContent = command();
   $("paste-error").textContent = "";
   $("copied").textContent = "";
   $("area").textContent = state.type === "tiling" ? areaText() : "";
   warnAboutSize();
-  if (!drag?.moved) checkReady({ quiet });
-  else {                                      // wait for the drag to end
+  if (!drag?.moved && !brush?.moved) checkReady({ quiet });
+  else if (drag?.moved) {                                      // wait for the drag to end
     clearTimeout(cue.timer);
     cue.timer = null;
     drag.removed ||= quiet;
@@ -689,6 +858,14 @@ function refresh({ keepHash = false } = {}) {
   document.querySelector(`input[name="type"][value="${state.type}"]`).checked = true;
   $("tools-numberlink").hidden = tiling;
   $("tools-tiling").hidden = !tiling;
+  const steps = tiling
+    ? ["Set the board’s size, and cut any holes.", "Add pieces until they fill the board.", "Press Solve."]
+    : ["Set the size, and add any walls.", "Place each letter twice: its path joins the two.", "Press Solve."];
+  $("steps").replaceChildren(...steps.map((text) => {
+    const item = document.createElement("li");
+    item.textContent = text;
+    return item;
+  }));
   $("grid-help").textContent = tiling
     ? "Tap a square, or press Space, to cut a hole or fill it again. Drag to paint. Arrow keys move."
     : "Tap an empty square to place the next letter, a letter to remove it. "
@@ -748,6 +925,14 @@ function linkFor() {
   return `${location.href.split("#")[0]}#${query}`;
 }
 
+/** The message is under Advanced, so open it. */
+function showLinkError() {
+  $("paste-error").textContent = linkError;
+  if (!linkError) return;
+  $("advanced").open = true;
+  $("paste-error").scrollIntoView({ block: "nearest" });
+}
+
 // True if the address held a puzzle and it is now drawn.
 function loadLink() {
   if (location.hash.length < 2) return false;
@@ -763,7 +948,7 @@ function loadLink() {
     } else return false;
   } catch (error) {
     linkError = `The link does not hold a puzzle this page can read. ${error.message}`;
-    $("paste-error").textContent = linkError;
+    showLinkError();
     return false;
   }
   if (busy) stop("Cancelled: the puzzle changed.");
@@ -1008,22 +1193,35 @@ $("fill").addEventListener("change", () => { state.numberlink.fill = $("fill").c
 $("rotate").addEventListener("change", () => { state.tiling.rotate = $("rotate").checked; changed(); });
 $("reflect").addEventListener("change", () => { state.tiling.reflect = $("reflect").checked; changed(); });
 
-$("preset").replaceChildren(
-  ...Object.keys(PRESETS).map((name) => new Option(name, name)), new Option("Blank, draw your own", ""));
-$("add-piece").addEventListener("click", () => {
-  const name = $("preset").value;
+/** Add a ready-made shape by name, or with no name a blank one to draw. */
+function choose(name) {
   const piece = addPiece(name ? openCells(parseGrid(PRESETS[name])) : []);
   if (!piece) {
     announce(`No more than ${MAX_PIECES} pieces.`);
     return;
   }
+  editing = name ? null : piece;
   changed({ pieces: true });
   if (name) {                               // a ready-made shape snaps in
-    juice.settle($("pieces").children[state.tiling.pieces.indexOf(piece)]);
+    juice.settle(itemOf(piece));
     juice.click();
+    announce(`${name} added.`);
+  } else {
+    itemOf(piece).querySelector(".piece-grid button").focus();
+    announce("Blank piece added. Fill in its squares, then press Done.");
   }
-  announce(name ? `${name} added.` : "Blank piece added.");
-});
+}
+
+for (const [name, text] of Object.entries(PRESETS)) {
+  const cells = openCells(parseGrid(text));
+  const add = button("", "preset", () => choose(name));
+  add.setAttribute("aria-label", `Add ${name}`);
+  add.title = name;
+  add.append(picture_of(cells));
+  if (cells.length < 5) $("add-piece").before(add);
+  else $("palette-more").append(add);
+}
+$("add-piece").addEventListener("click", () => choose(""));
 $("clear-pieces").addEventListener("click", () => {
   state.tiling.pieces = [];
   changed({ pieces: true, quiet: true });
@@ -1103,5 +1301,5 @@ startWorker();
 if (!loadLink()) {
   load({ type: "numberlink", grid: EXAMPLES.numberlink[0][1], fill: true });
   refresh({ keepHash: true });
-  $("paste-error").textContent = linkError;       // drawing the example cleared it
+  showLinkError();                                // drawing the example cleared it
 }

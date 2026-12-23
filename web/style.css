@@ -144,17 +144,45 @@ pre { overflow: auto; background: var(--panel); border-radius: .4rem; padding: .
 .pieces { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .75rem; }
 .piece { border: 1px solid var(--line); border-radius: .5rem; padding: .5rem; }
 .piece-title { font-weight: 600; margin: 0 0 .25rem; }
-.piece-grid { display: inline-grid; gap: 2px; max-width: 100%; overflow: auto; padding: 3px; }
-.piece-grid button { width: 1.75rem; height: 1.75rem; min-height: 0; padding: 0; border-radius: .2rem; }
+.piece { display: flex; flex-direction: column; align-items: center; gap: .35rem; }
+.piece .shape { --dot: 1rem; min-height: 3rem; align-content: center; }
+.piece.editing { border: 2px solid var(--accent); }
+.piece-grid { --square: 2.25rem; display: inline-grid; gap: 2px; max-width: 100%; max-height: 60vh; overflow: auto; padding: 3px; }
+.piece-grid button { width: var(--square); height: var(--square); min-height: 0; padding: 0; border-radius: .2rem; touch-action: none; }
 .piece-grid button[aria-pressed="true"] { background: var(--fg); border-color: var(--fg); }
-.piece .row { margin: .35rem 0 0; gap: .35rem; }
-.piece input[type="number"] { width: 4rem; min-height: 2rem; }
-.piece button.remove { min-height: 2rem; padding: .2rem .5rem; }
+.piece .row { margin: 0; gap: .35rem; }
+.piece input[type="number"] { width: 4rem; text-align: center; }
+.stepper button { min-width: 2.5rem; }
+
+.steps { margin: 0 0 .75rem; padding-inline-start: 1.5rem; }
+.next { margin: .25rem 0 .5rem; font-weight: 600; }
+summary { cursor: pointer; padding: .5rem 0; }
+details.help { margin: 0 0 .5rem; }
+#advanced { margin-top: .5rem; border-top: 1px solid var(--line); }
+#command { font-size: .85rem; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 10rem; }
+
+/* Shapes are drawn as little pictures, to add and to list. */
+.shape { --dot: .6rem; display: grid; gap: 1px; justify-content: center; }
+.shape > span { width: var(--dot); height: var(--dot); }
+.shape > span.on { background: var(--fg); border-radius: 1px; }
+.palette { display: flex; flex-wrap: wrap; gap: .4rem; }
+.palette button.preset { min-width: 3.25rem; min-height: 3.25rem; padding: .25rem; display: flex; align-items: center; justify-content: center; }
+.coverage { margin: .5rem 0; font-weight: 600; }
+
+/* On a phone a piece is one short row: its picture, then what can be done with it. */
+@media (max-width: 40rem) {
+  .pieces { flex-direction: column; }
+  .piece:not(.editing) { display: grid; grid-template-columns: minmax(5rem, 1fr) auto; justify-items: center; column-gap: .75rem; }
+  .piece:not(.editing) > :nth-child(1) { grid-area: 1 / 1; margin: 0; }
+  .piece:not(.editing) > :nth-child(2) { grid-area: 2 / 1; }
+  .piece:not(.editing) > :nth-child(3) { grid-area: 1 / 2; }
+  .piece:not(.editing) > :nth-child(4) { grid-area: 2 / 2; }
+}
 
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 @media (forced-colors: active) {
-  .cell.wall, .cell .arm, .piece-grid button[aria-pressed="true"] { background: CanvasText; }
+  .cell.wall, .cell .arm, .piece-grid button[aria-pressed="true"], .shape > span.on { background: CanvasText; }
   .cell.hole { border-style: dashed; }
   .cell .end { border: 2px solid CanvasText; }
   button.primary.lit { border-width: 5px; padding: calc(.35rem - 3px) calc(.75rem - 3px); }

@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { cell, expect, finished, hard, kind, open, paste, setSize, solve, test } from "./helpers.mjs";
+import { addShape, advanced, cell, expect, finished, hard, kind, open, paste, setSize, solve, test } from "./helpers.mjs";
 
 // A 12 x 12 puzzle that solves quickly but takes a few seconds to rate
 // (generate() with 13 pairs, seed 39).
@@ -71,9 +71,8 @@ test("draw a tiling and solve it", async ({ page }) => {
   await setSize(page, 5, 2);
   await cell(page, 4, 0).click();
   await cell(page, 4, 1).click();
-  await page.selectOption("#preset", "O tetromino");
-  await page.click("#add-piece");
-  await page.click("#add-piece");
+  await addShape(page, "O tetromino");
+  await addShape(page, "O tetromino");
   await expect(page.locator("#pieces .piece")).toHaveCount(1);
   await expect(page.getByLabel("How many of piece a")).toHaveValue("2");
   await expect(page.locator("#area")).toHaveText(
@@ -85,7 +84,6 @@ test("draw a tiling and solve it", async ({ page }) => {
 
   // a piece drawn square by square
   await page.click("#clear-pieces");
-  await page.selectOption("#preset", "");
   await page.click("#add-piece");
   const piece = page.locator("#pieces .piece").first();
   await piece.getByRole("button", { name: "Row 1, column 1" }).click();
@@ -223,8 +221,7 @@ test("changing a count keeps the keyboard's place, and a blank piece spoils no l
   const count = page.getByLabel("How many of piece a");
   await count.fill("3");
   await count.press("Tab");
-  await expect(page.getByRole("button", { name: "Remove piece a" })).toBeFocused();
-  await page.selectOption("#preset", "");
+  await expect(page.getByRole("button", { name: "One more of piece a" })).toBeFocused();
   await page.click("#add-piece");
   await expect(page.getByText("Piece d", { exact: true })).toBeVisible();
   await page.click("#copy-link");
@@ -269,6 +266,7 @@ test("a link carries the puzzle", async ({ page }) => {
     "-b '\\-1,3.4' -p '4' '2.-1,1' --rotate --reflect"]) {
     await paste(page, text);
     const shown = await page.locator("#text").inputValue();
+    await advanced(page);
     await page.click("#copy-text");
     await expect(page.locator("#copied")).toContainText(/copied|clipboard/);
     await page.click("#copy-link");
@@ -285,6 +283,7 @@ test("a link carries the puzzle", async ({ page }) => {
   await page.goto("about:blank");
   await open(page, "./#g=999");
   await expect(page.locator("#paste-error")).toContainText("The link does not hold a puzzle");
+  await expect(page.locator("#paste-error")).toBeVisible();
 });
 
 test("nothing leaves the page's own folder, and nothing is kept about the visitor", async ({ page, context, baseURL }) => {
@@ -355,4 +354,100 @@ test("controls have names, and the layout fits the screen", async ({ page }) => 
   await setSize(page, 12, 12);
   const fits = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
   expect(fits).toBe(true);
+});
+
+test("shapes are added by their picture, and counted with minus and plus", async ({ page }) => {
+  await open(page);
+  await page.check('input[name="type"][value="tiling"]');
+  await addShape(page, "L tetromino");
+  await addShape(page, "X pentomino");                       // under More shapes
+  await expect(page.locator("#pieces .piece")).toHaveCount(2);
+  await expect(page.locator("#pieces .piece .shape > .on")).toHaveCount(9);
+  const fewer = page.getByRole("button", { name: "One fewer of piece a" });
+  await expect(fewer).toBeDisabled();
+  await page.getByRole("button", { name: "One more of piece a" }).click();
+  await page.getByRole("button", { name: "One more of piece a" }).click();
+  await expect(page.getByLabel("How many of piece a")).toHaveValue("3");
+  await expect(page.getByText("Piece d", { exact: true })).toBeVisible();
+  await expect(page.locator("#area")).toContainText("the pieces have 17. Add 19 more.");
+  await fewer.click();
+  await expect(page.getByLabel("How many of piece a")).toHaveValue("2");
+  await page.getByRole("button", { name: "Remove piece c" }).click();
+  await expect(page.locator("#pieces .piece")).toHaveCount(1);
+});
+
+test("a piece is drawn by dragging, finished with Done, and can be edited again", async ({ page }) => {
+  await open(page);
+  await page.check('input[name="type"][value="tiling"]');
+  await setSize(page, 3, 2);
+  await page.click("#add-piece");                            // Draw your own
+  const squares = page.locator(".piece.editing .piece-grid button");
+  await expect(squares.first()).toBeFocused();
+  await squares.first().scrollIntoViewIfNeeded();
+  const centre = async (i) => {
+    const box = await squares.nth(i).boundingBox();
+    return [box.x + box.width / 2, box.y + box.height / 2];
+  };
+  const drag = async (from, to) => {
+    await squares.nth(from).scrollIntoViewIfNeeded();
+    await page.mouse.move(...await centre(from));
+    await page.mouse.down();
+    await page.mouse.move(...await centre(to), { steps: 12 });
+    await page.mouse.up();
+  };
+  const filled = page.locator('.piece.editing .piece-grid button[aria-pressed="true"]');
+  await drag(0, 2);
+  await expect(filled).toHaveCount(3);
+  await expect(page.locator("#area")).toContainText("the pieces have 3.");
+  await drag(2, 1);                                          // starting on a filled square rubs out
+  await expect(filled).toHaveCount(1);
+  await squares.nth(1).click();                              // a plain tap still works after a drag
+  await expect(filled).toHaveCount(2);
+  await squares.nth(2).click();
+  await page.getByRole("button", { name: "Done drawing piece a" }).click();
+  await expect(page.locator(".piece-grid")).toHaveCount(0);
+  await expect(page.locator(".piece .shape > .on")).toHaveCount(3);
+  await page.getByRole("button", { name: "One more of piece a" }).click();
+  await solve(page);
+  await expect(page.locator("#grid .cell.placed")).toHaveCount(6);
+  await page.getByRole("button", { name: "Edit shape of piece a" }).click();
+  await expect(filled).toHaveCount(3);
+});
+
+test("finishing a blank piece removes it", async ({ page }) => {
+  await open(page);
+  await page.check('input[name="type"][value="tiling"]');
+  await page.click("#add-piece");
+  await page.getByRole("button", { name: "Done drawing piece a" }).click();
+  await expect(page.locator("#pieces .piece")).toHaveCount(0);
+  await expect(page.locator("#add-piece")).toBeFocused();
+});
+
+test("the command line text is under Advanced and says where the tool is", async ({ page }) => {
+  await open(page);
+  await expect(page.locator("#text")).toBeHidden();
+  await expect(page.locator("#copy-link")).toBeVisible();
+  await advanced(page);
+  await expect(page.locator("#advanced")).toContainText("command line version");
+  await expect(page.getByRole("link", { name: "GitHub" })).toHaveAttribute(
+    "href", "https://github.com/JohnWestlund/puzzle-solvers");
+  await paste(page, "A,2,B.4.A,2,B");
+  await expect(page.locator("#command")).toHaveText(
+    "python -m puzzlesolvers numberlink -g 'A,2,B.4.A,2,B'");
+  await paste(page, "-b '4.4' -p '2.2' '2.2'");
+  await expect(page.locator("#command")).toHaveText(
+    "python -m puzzlesolvers tiling -b '4.4' -p '2.2' '2.2'");
+});
+
+test("the line above the grid says what a tap will do", async ({ page }) => {
+  await open(page);
+  await page.click("#clear");
+  const next = page.locator("#next");
+  await expect(next).toHaveText("Next tap places A.");
+  await cell(page, 0, 0).click();
+  await expect(next).toHaveText("Next tap places the second A.");
+  await cell(page, 1, 0).click();
+  await expect(next).toHaveText("Next tap places B.");
+  await page.check('input[name="tool"][value="wall"]');
+  await expect(next).toHaveText("Tap or drag to add walls.");
 });

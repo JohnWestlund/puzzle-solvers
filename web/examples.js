@@ -1,7 +1,8 @@
 // Ready-made puzzles and piece shapes. tests/test_web_grid.py solves every one.
 
 export const PRESETS = {
-  "Domino": "2",
+  "Single square": "1", "Domino": "2",
+  "I tromino": "3", "L tromino": "1.2",
   "I tetromino": "4", "O tetromino": "2.2", "T tetromino": "3.-1,1",
   "S tetromino": "-1,2.2", "L tetromino": "1.1.2",
   "F pentomino": "-1,2.2.-1,1", "I pentomino": "5", "L pentomino": "1.1.1.2",
@@ -9,7 +10,6 @@ export const PRESETS = {
   "U pentomino": "1,-1,1.3", "V pentomino": "1.1.3", "W pentomino": "1.2.-1,2",
   "X pentomino": "-1,1.3.-1,1", "Y pentomino": "-1,1.2.-1,1.-1,1",
   "Z pentomino": "2.-1,1.-1,2",
-  "Single square": "1",
 };
 
 const PENTOMINOES = Object.entries(PRESETS)

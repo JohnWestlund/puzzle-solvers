@@ -11,6 +11,21 @@ code.
 
 More pictures are in [`screenshots/`](screenshots).
 
+## Using it
+
+A short list above the grid gives the three steps, and a line over the grid says
+what the next tap will do. For tiling, a shape is added by tapping its picture,
+and tapping it again adds another. **Draw your own** opens a grid to tap or drag
+on, and **Done** closes it. Each piece then shows its picture, a count with − and
++, **Edit shape** and **Remove**, and a line says how many squares are still to
+be filled.
+
+**Copy link** shares the puzzle. The puzzle as command line text, to copy or to
+paste, is under **Advanced**, with the full command and a link to the
+repository on GitHub. **Before publishing**, make sure that the repository's
+default branch has the `puzzlesolvers` command, or that link leads people to
+code that does not have it.
+
 ## Build it
 
 ```
@@ -198,7 +213,7 @@ Chromium, Firefox, WebKit, an iPhone 13 profile and a Pixel 7 profile.
 - [x] Pick Numberlink or tiling, set the size, draw by click or touch: letters
   and walls; board, holes, pieces and counts. *"draw a Numberlink puzzle and
   solve it", "walls can be painted by dragging", "draw a tiling and solve it".*
-- [x] Paste and copy the library's grid text. *"says what is wrong with an
+- [x] Paste and copy the library's grid text, under **Advanced**. *"says what is wrong with an
   invalid puzzle or a bad paste", "a link carries the puzzle";
   `tests/test_web_grid.py` checks that the page reads grid text exactly as
   Python does on 1,500 random texts.*
@@ -262,8 +277,10 @@ to or watched them**: whether they feel right is for a person to judge.
 **Ready for visitors**
 
 - [x] Every file comes from the page's own folder by relative links; a
-  content security policy forbids anything else. *"nothing leaves the page's
-  own folder, and nothing is kept about the visitor".*
+  content security policy forbids anything else. The one link to another site is
+  to the repository on GitHub, under **Advanced**: nothing is requested unless a
+  visitor follows it. *"nothing leaves the page's own folder, and nothing is
+  kept about the visitor".*
 - [x] No cookies, accounts, analytics or data sent anywhere. The only thing kept
   is the browser's offline copy of the page's own files. A shared link holds the
   puzzle after `#`, which browsers do not send to servers. *Same test.*

@@ -1,6 +1,6 @@
 // The sounds, movement, replay and "ready to try" light. Headless browsers have
 // no speaker, so these count what the page starts, not what anyone hears.
-import { cell, expect, finished, hard, open, paste, setSize, solve, test } from "./helpers.mjs";
+import { addShape, cell, expect, finished, hard, open, paste, setSize, solve, test } from "./helpers.mjs";
 
 /** Note every sound and animation the page starts, and when. */
 async function record(page) {
@@ -259,12 +259,10 @@ test("a change of size ticks once and the new squares grow", async ({ page }) =>
 test("pieces snap in: a ready shape at once, a drawn one when finished", async ({ page }) => {
   await page.check('input[name="type"][value="tiling"]');
   await forget(page);
-  await page.selectOption("#preset", "T tetromino");
-  await page.click("#add-piece");
+  await addShape(page, "T tetromino");
   expect(await sounds(page)).toEqual(["click"]);
   expect(await moves(page, "settle")).toBe(1);
   await forget(page);
-  await page.selectOption("#preset", "");
   await page.click("#add-piece");
   expect(await sounds(page)).toEqual([]);                   // nothing drawn yet
   const squares = page.locator(".piece").nth(1).locator(".piece-grid button");
@@ -290,25 +288,23 @@ test("pieces snap in: a ready shape at once, a drawn one when finished", async (
   await expect.poll(() => sounds(page)).toEqual(["tick", "click", "tick", "click"]);
   await forget(page);
   await squares.nth(3).click();                             // finished by the next tap,
-  await page.locator(".piece").first().locator(".piece-grid button").nth(3).click();
-  await expect.poll(() => sounds(page)).toEqual(["tick", "tick", "click"]);
+  await page.locator(".piece").first().locator("button.edit").click();   // on another piece
+  await expect.poll(() => sounds(page)).toEqual(["tick", "click"]);
 });
 
 test("tiling is ready when the pieces match the open squares", async ({ page }) => {
   await page.check('input[name="type"][value="tiling"]');
   await setSize(page, 4, 2);
-  await page.selectOption("#preset", "O tetromino");
-  await page.click("#add-piece");
+  await addShape(page, "O tetromino");
   const lit = page.locator("#solve.lit");
   await expect(lit).toHaveCount(0);
   await forget(page);
-  await page.click("#add-piece");
+  await addShape(page, "O tetromino");
   await expect(lit).toHaveCount(1);
   await expect(page.locator("#ready")).toHaveText("Ready to try");
   await expect(page.locator("#area")).toHaveClass(/match/);
   expect(await moves(page, "glow")).toBe(1);
   await expect.poll(() => sounds(page)).toEqual(["click", "note", "note"]);
-  await page.selectOption("#preset", "");
   await page.click("#add-piece");                           // counts match, one is blank
   await expect(lit).toHaveCount(0);
   await page.locator(".piece").nth(1).locator("button.remove").click();
@@ -391,8 +387,7 @@ test("taking things away is quiet, even when what is left is ready", async ({ pa
   await page.check('input[name="type"][value="tiling"]');
   await setSize(page, 2, 2);
   await cell(page, 0, 0).click();
-  await page.selectOption("#preset", "O tetromino");
-  await page.click("#add-piece");
+  await addShape(page, "O tetromino");
   await expect(lit).toHaveCount(0);
   await page.waitForTimeout(300);
   await forget(page);
@@ -450,8 +445,7 @@ test("nothing moves about when a puzzle becomes ready or is replayed", async ({ 
   await page.check('input[name="type"][value="tiling"]');
   await setSize(page, 2, 1);
   const line = (await box(page, "#area")).height;
-  await page.selectOption("#preset", "Domino");
-  await page.click("#add-piece");
+  await addShape(page, "Domino");
   await expect(page.locator("#area")).toHaveClass(/match/);
   expect((await box(page, "#area")).height).toBe(line);
 });

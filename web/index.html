@@ -28,9 +28,11 @@
 
     <fieldset class="row">
       <legend>Type</legend>
-      <label><input type="radio" name="type" value="numberlink" checked> Numberlink</label>
-      <label><input type="radio" name="type" value="tiling"> Tiling</label>
+      <label><input type="radio" name="type" value="numberlink" checked> Numberlink: join pairs</label>
+      <label><input type="radio" name="type" value="tiling"> Tiling: fit pieces</label>
     </fieldset>
+
+    <ol id="steps" class="steps"></ol>
 
     <div class="row">
       <label for="width">Width</label>
@@ -54,27 +56,35 @@
       <label class="apart"><input type="checkbox" id="fill" checked> Paths must use every square</label>
     </fieldset>
 
-    <p class="hint" id="grid-help"></p>
+    <p id="next" class="next"></p>
 
     <div class="grid-scroll">
       <div id="grid" class="grid" role="grid" aria-labelledby="draw-heading"
-           aria-describedby="grid-help"></div>
+           aria-describedby="next grid-help"></div>
     </div>
+
+    <details class="help">
+      <summary>Keyboard and touch help</summary>
+      <p class="hint" id="grid-help"></p>
+    </details>
 
     <fieldset id="tools-tiling" hidden>
       <legend>Pieces</legend>
+      <p class="hint">Tap a shape to add it; tap it again for one more.</p>
+      <div id="palette" class="palette" role="group" aria-label="Add a shape">
+        <button type="button" id="add-piece" class="own">+ Draw your own</button>
+      </div>
+      <details id="more-shapes">
+        <summary>More shapes (5 squares)</summary>
+        <div id="palette-more" class="palette" role="group" aria-label="Add a 5-square shape"></div>
+      </details>
+      <p class="coverage" id="area" role="status"></p>
+      <ul id="pieces" class="pieces" aria-label="Your pieces"></ul>
       <div class="row">
         <label><input type="checkbox" id="rotate" checked> Pieces may turn</label>
         <label><input type="checkbox" id="reflect"> Pieces may flip over</label>
+        <button type="button" id="clear-pieces" class="apart">Remove all pieces</button>
       </div>
-      <div class="row">
-        <label for="preset">Shape</label>
-        <select id="preset"></select>
-        <button type="button" id="add-piece">Add piece</button>
-        <button type="button" id="clear-pieces">Remove all</button>
-      </div>
-      <p class="hint" id="area" role="status"></p>
-      <ul id="pieces" class="pieces" aria-label="Pieces"></ul>
     </fieldset>
 
     <p id="size-warning" class="notice" role="status"></p>
@@ -96,16 +106,27 @@
     <button type="button" id="rate" hidden>Work out the difficulty</button>
     <pre id="solution-text" tabindex="0" aria-label="Solution as text" hidden></pre>
 
-    <h2 id="text-heading">Text and link</h2>
-    <label for="text">Puzzle as text (the same format as the command line)</label>
-    <textarea id="text" rows="4" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
-    <p id="paste-error" class="error" role="alert"></p>
+    <h2 id="share-heading">Share</h2>
     <div class="row">
-      <button type="button" id="use-text">Draw this text</button>
-      <button type="button" id="copy-text">Copy text</button>
-      <button type="button" id="copy-link">Copy link</button>
+      <button type="button" id="copy-link">Copy link to this puzzle</button>
     </div>
     <p id="copied" class="hint" role="status"></p>
+
+    <details id="advanced">
+      <summary>Advanced: command line</summary>
+      <p>You don’t need this to use the page. It is for the command line version of this
+         solver, which is free on
+         <a href="https://github.com/JohnWestlund/puzzle-solvers" rel="noopener noreferrer">GitHub</a>.</p>
+      <p class="hint">The full command:</p>
+      <pre id="command" tabindex="0" aria-label="The full command"></pre>
+      <label for="text">Your puzzle as command line text (you can also paste one here)</label>
+      <textarea id="text" rows="4" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <p id="paste-error" class="error" role="alert"></p>
+      <div class="row">
+        <button type="button" id="use-text">Draw this text</button>
+        <button type="button" id="copy-text">Copy text</button>
+      </div>
+    </details>
   </section>
 </main>
 

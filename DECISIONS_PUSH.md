@@ -211,3 +211,22 @@ Each entry: what, why, how to undo.
   and not on `push/sat-backend`.
 - **Undo:** remove the module, its command and its branches in `pack.py`,
   `difficulty.py` and `certify.py`. The web page does not offer it.
+
+## Web page: clearer set-up (2026-12-23)
+
+Feedback from trying the page at 9565d60: not intuitive, above all adding and
+building pieces; put the command line text under "Advanced" and say it is for
+the tool on GitHub. Which steps were confusing was not said, so these are
+judgement calls.
+
+- **What:** shapes are added by tapping their picture, not by name in a list;
+  "Draw your own" is a button, not the last entry of that list; a piece shows as
+  a picture and opens into a drawing grid only while it is being edited (drag to
+  draw, "Done" to close); counts have − and +; a three-step list and a "next
+  tap" line; keyboard help folded away. Added the two 3-square shapes.
+- **Kept:** every sound and movement, and what triggers them.
+- **Command line:** under "Advanced", with the full command. "Copy link" stays
+  outside, because sharing is not a command line thing.
+- **GitHub link:** to the repository itself, not a branch, so it stays right
+  after merging. Until then the default branch does not have the command.
+- **Undo:** revert the commit; the solver and the link format are unchanged.

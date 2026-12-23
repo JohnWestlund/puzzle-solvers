@@ -19,7 +19,22 @@ export async function open(page, address = "./") {
   await expect(page.locator("#solve")).toBeEnabled();
 }
 
+/** The command line text is under Advanced, which starts closed. */
+export async function advanced(page) {
+  if (await page.locator("#advanced").getAttribute("open") === null) {
+    await page.click("#advanced > summary");
+  }
+}
+
+/** Tap a ready-made shape; the 5-square ones are under More shapes. */
+export async function addShape(page, name) {
+  const shape = page.locator(`button[aria-label="Add ${name}"]`);
+  if (!await shape.isVisible()) await page.click("#more-shapes > summary");
+  await shape.click();
+}
+
 export async function paste(page, text) {
+  await advanced(page);
   await page.fill("#text", text);
   await page.click("#use-text");
 }

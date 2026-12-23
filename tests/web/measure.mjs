@@ -119,6 +119,7 @@ async function limits() {
     const rated = [];
     let gaveUp = 0;
     for (const { paste } of puzzles) {
+      await page.locator("#advanced").evaluate((el) => { el.open = true; });
       await page.fill("#text", paste);
       await page.click("#use-text");
       let start = Date.now();
