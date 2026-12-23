@@ -140,6 +140,7 @@ def licence_index(entries) -> bytes:
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="release" content="__VERSION__">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Licences</title>
 <link rel="stylesheet" href="../style.css">
@@ -204,9 +205,15 @@ def files_for(engine: str) -> dict[str, bytes]:
         digest.update(f"{name}\0{len(out[name])}\0".encode() + out[name])
     worker = (web / "sw.js").read_text(encoding="utf-8")
     digest.update(worker.encode())
-    listed = {"./": integrity("index.html", out["index.html"]),
-              **{name: integrity(name, out[name]) for name in sorted(out)}}
-    out["sw.js"] = (worker.replace('"__VERSION__"', json.dumps(digest.hexdigest()[:16]))
+    version = digest.hexdigest()[:16]
+    # Pages name their release, and that is what the worker checks them by: hosts
+    # often add to a page on the way out, and a hash would then refuse it.
+    pages = [name for name in out if name.endswith(".html")]
+    for name in pages:
+        out[name] = out[name].replace(b"__VERSION__", version.encode())
+    listed = {name: "" if name == "./" or name in pages else integrity(name, out[name])
+              for name in ["./", *sorted(out)]}
+    out["sw.js"] = (worker.replace('"__VERSION__"', json.dumps(version))
                     .replace("__FILES__", json.dumps(listed, indent=1))).encode()
     return out
 

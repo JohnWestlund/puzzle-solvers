@@ -147,6 +147,21 @@ class Numberlink:
             excess[area[a]] -= (colour[a] + colour[b]) // 2
         return not any(excess)
 
+    def cut_off(self) -> str | None:
+        """A label whose two ends walls separate, or None."""
+        for label, (start, goal) in self.pairs.items():
+            seen, stack = {start}, [start]
+            while stack:
+                x, y = stack.pop()
+                for nx, ny in ((x + 1, y), (x, y + 1), (x - 1, y), (x, y - 1)):
+                    if (0 <= nx < self.width and 0 <= ny < self.height
+                            and (nx, ny) not in self.walls and (nx, ny) not in seen):
+                        seen.add((nx, ny))
+                        stack.append((nx, ny))
+            if goal not in seen:
+                return label
+        return None
+
     def solutions(self, limit: int | None = None,
                   stats: SearchStats | None = None,
                   backend: str = "auto") -> Iterator[dict[str, list[Cell]]]:

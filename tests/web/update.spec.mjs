@@ -14,13 +14,11 @@ const TYPES = {
 };
 
 const hash = (body) => `sha256-${createHash("sha256").update(body).digest("base64")}`;
-const heading = (body) => String(body).replace("<h1>Puzzle solver</h1>", "<h1>Puzzle solver 2</h1>");
-// sw.js of the next release: another version, and the hash of its changed page.
-const released = (worker) => {
-  const page = readFileSync(join(folder, "index.html"));
-  return String(worker).replace(/VERSION = "[^"]+"/, 'VERSION = "next"')
-    .replaceAll(hash(page), hash(heading(page)));
-};
+// The next release: its pages say so and have a new heading, and so does sw.js.
+const nextPage = (body) => String(body)
+  .replace(/name="release" content="[^"]+"/, 'name="release" content="next"')
+  .replace("<h1>Puzzle solver</h1>", "<h1>Puzzle solver 2</h1>");
+const released = (worker) => String(worker).replace(/VERSION = "[^"]+"/, 'VERSION = "next"');
 
 test("an update reaches visitors, and one copy leaves another's offline files alone", async ({ context, browserName }) => {
   test.setTimeout(180_000);
@@ -38,7 +36,10 @@ test("an update reaches visitors, and one copy leaves another's offline files al
     } catch {
       return response.writeHead(404).end();
     }
-    if (version === 2 && path === "index.html") body = heading(body);
+    // Like many hosts, this one adds something of its own to a page.
+    if (version === 2 && path.endsWith(".html")) {
+      body = `${nextPage(body)}<!-- added by the host -->`;
+    }
     if (version === 2 && path === "sw.js") body = released(body);
     response.writeHead(200, {
       "Content-Type": TYPES[extname(path)] ?? "application/octet-stream",
@@ -107,7 +108,7 @@ test("a half-uploaded release is not stored, and the old one stays whole", async
     }
     const app = readFileSync(join(folder, "app.js"));
     const next = Buffer.concat([app, Buffer.from("\n// release 2\n")]);
-    if (version === 2 && path === "index.html") body = heading(body);
+    if (version === 2 && path.endsWith(".html")) body = nextPage(body);
     if (version === 2 && path === "sw.js") {
       body = released(body).replaceAll(hash(app), hash(next));
     }
@@ -142,6 +143,7 @@ test("a half-uploaded release is not stored, and the old one stays whole", async
       if (registration.waiting) throw new Error("the mixed release was stored");
     });
     expect(fetched).toBeGreaterThan(0);
+    expect((await stores(page)).filter((name) => name.endsWith(" next"))).toEqual([]);
     await page.close();
     down = true;                              // what is stored is all there is
     const offline = await open();

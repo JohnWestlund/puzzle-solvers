@@ -65,10 +65,12 @@ needs to:
   compressed. The two biggest files are already compressed by the build;
 - send `ETag` or `Last-Modified`, as almost every host does. Without either,
   storing the offline copy downloads every file a second time;
-- send the files **unchanged**. The offline copy is stored only when every file
-  matches the release's hash, so a host that minifies them or adds a script to
-  the page turns offline use off (the page still works online). Unpacking the
-  `.gz` files in transit is fine.
+- send the files **unchanged**, pages aside. A release is stored offline only
+  when every script, style and data file matches its hash (a page only has to
+  name its release, so a host may add to it). A host that minifies scripts or
+  styles would leave **returning visitors on the last release they stored**, and
+  new visitors without offline use: run the check under "Update it" after every
+  upload. Unpacking the `.gz` files in transit is fine.
 
 Nothing was published or deployed while making this.
 
@@ -80,7 +82,10 @@ Nothing was published or deployed while making this.
    fetches it in the background, and it takes over once every tab of the page
    is closed (WebKit sometimes does so sooner; a reload settles it). While an
    upload is only half done, visitors keep the last release.
-3. To move to a new Pyodide, change `PYODIDE_VERSION` and its SHA-256 in
+3. After uploading, check what the host really serves:
+   `python tools/check_release.py https://your.host/folder/`. It reads only, and
+   lists every file that is not this build's.
+4. To move to a new Pyodide, change `PYODIDE_VERSION` and its SHA-256 in
    `tools/build_web.py`, check the licence list, and run the tests. The
    python-sat wheel, if used, has to match Pyodide's Python.
 
