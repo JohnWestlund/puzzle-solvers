@@ -56,10 +56,20 @@ test("an update reaches visitors, and one copy leaves another's offline files al
 
     version = 2;
     const old = await visit("/a/");
+    // The new version is waiting for this page to close. WebKit sometimes finds
+    // it from the page load itself and has it in charge already, with the old
+    // store gone; then there is nothing left to wait for.
     await old.evaluate(async () => {
       const registration = await navigator.serviceWorker.ready;
       await registration.update();
-      while (!registration.waiting) await new Promise((done) => setTimeout(done, 100));
+      const inPlace = async () => {
+        const mine = (await caches.keys())
+          .filter((name) => name.startsWith(`puzzle-solvers ${registration.scope} `));
+        return !registration.installing && mine.length === 1 && mine[0].endsWith(" next");
+      };
+      while (!registration.waiting && !await inPlace()) {
+        await new Promise((done) => setTimeout(done, 100));
+      }
     });
     await old.close();                        // the new version takes over now
     await expect(async () => {
