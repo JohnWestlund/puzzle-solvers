@@ -219,20 +219,20 @@ host does.
 
 | | |
 |---|---|
-| files in `dist/web/` | 27, 6.14 MB |
-| downloaded by a first visit, offline copy included | **4.85 MB** |
+| files in `dist/web/` | 27, 6.16 MB |
+| downloaded by a first visit, offline copy included | **4.86 MB** |
 | of which Pyodide's WebAssembly | 3.53 MB |
 | of which Python's library | 0.89 MB |
 | downloaded by a return visit | nothing but a check for a new version |
 
 | connection (throttled by the server) | ready to solve, first visit | return visit |
 |---|---|---|
-| none (local) | 2.4 s | 2.9 s |
-| 20 Mbit/s, 40 ms | 4.5 s | 2.4 s |
-| 5 Mbit/s, 100 ms | 10.2 s | 2.4 s |
+| none (local) | 1.9 s | 1.8 s |
+| 20 Mbit/s, 40 ms | 4.0 s | 1.8 s |
+| 5 Mbit/s, 100 ms | 10.2 s | 1.8 s |
 
 The page itself appears at once and can be drawn on while the solver loads.
-Most of the 2 to 3 s is Python starting up, so a slower processor will take longer.
+Most of the 2 s is Python starting up, so a slower processor will take longer.
 
 What was done to make it small: the unused parts of Python's library are left
 out and the rest is gzipped as a whole (2.5 MB as Pyodide ships it, 0.89 MB
@@ -243,9 +243,9 @@ smaller, but would be a second solver to maintain.
 ## Ready for visitors
 
 Test names are in `tests/web/page.spec.mjs` unless another file is named. The
-last full runs: 238 Python tests passed; 340 browser tests passed and 4 were
-skipped (the screenshot and comparison tests run in some profiles only), across
-Chromium, Firefox, WebKit, an iPhone 13 profile and a Pixel 7 profile.
+last full runs, on 2026-12-24: 252 Python tests passed; 346 browser tests passed,
+6 were skipped by design and 1 failed from a race in the test itself (fixed, then
+passed 20 times)
 
 **Drawing and sharing**
 

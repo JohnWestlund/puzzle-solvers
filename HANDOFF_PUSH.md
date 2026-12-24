@@ -1,46 +1,48 @@
 # Handoff
 
-Nothing was published or deployed, no pull request was opened, and the licence
-is unchanged.
+Nothing was published or deployed, no pull request was opened, nothing went
+into `main`, and the licence is unchanged.
 
 ## Branches
 
 | branch | from | holds |
 |---|---|---|
 | `push/sat-backend` | `claude/generalize-solvers` | steps 1-5 as first delivered, ending at `24b4d71` |
-| `push/web-frontend` | `push/sat-backend` | everything: the above, part 2, step 6, later fixes, and this file |
-
-Fixes made after `24b4d71`, including to steps 1-5, are only on
-`push/web-frontend`. Use that branch.
+| `push/web-frontend` | `push/sat-backend` | **everything**: the above, part 2, step 6, later fixes, and this file. Use this one |
+| `claude/zealous-edison-0mep5g` | `push/web-frontend` | where the edge check was built; merged back into `push/web-frontend` |
 
 ## Done
 
 | step | what | evidence |
 |---|---|---|
 | 1 | SAT backend for Numberlink behind the same interface; python-sat optional, search stays the default without it | `13c6ce6`, `ead8809` |
-| 2 | Backends cross-checked | `python tools/crosscheck.py --count 6000 --seed 1` at `24b4d71`: 6,000 puzzles up to 8x8 (3,899 unsolvable, 1,666 unique, 435 several), **0 mismatches**. Not rerun since |
-| 3 | Unique 10x10, 12x12, 14x14 from a seed; median/worst 0.01/0.06 s, 0.05/0.28 s, 0.56/2.84 s over seeds 0-49 with python-sat. Now also without it (`f4cc96a`): 14x14 median 20 s, worst 92 s | README "Large grids" |
-| 4 | `pack` and `check-pack`: easy to hard, rating, solution, proof of uniqueness, same seed same bytes. Now builds without python-sat too | `tests/test_pack.py` |
+| 2 | Backends cross-checked | `python tools/crosscheck.py --count 6000 --seed 1`, rerun with the edge check: 6,000 puzzles up to 8x8 (3,899 unsolvable, 1,666 unique, 435 several), **0 mismatches** |
+| 3 | Unique 10x10, 12x12, 14x14 from a seed; median/worst 0.01/0.06 s, 0.05/0.28 s, 0.56/2.84 s over seeds 0-49 with python-sat; without it 14x14 is 20 s median, 92 s worst | README "Large grids" |
+| 4 | `pack` and `check-pack`: easy to hard, rating, solution, proof of uniqueness, same seed same bytes | `tests/test_pack.py` |
 | 5 | The old score does **not** order large puzzles well; a score averaged over 8 orientations is what packs use | [docs/RATING.md](docs/RATING.md) |
-| 6 | Star Battle: solve, count, check, rate, generate, level packs | `9fcb3b9`, `f4cc96a`; README "Star Battle" |
-| 7-12 | The web page, with all three puzzle types | [docs/WEB.md](docs/WEB.md); [docs/screenshots/](docs/screenshots) |
+| 6 | Star Battle: solve, count, check, rate, generate, level packs, and on the page | README "Star Battle" |
+| 7-12 | The web page | [docs/WEB.md](docs/WEB.md); [docs/screenshots/](docs/screenshots) |
 
-Added since the first handoff:
+Added in the last round (2026-12-23 and 24):
 
-- **Sound and movement** on the page ([docs/WEB.md](docs/WEB.md#sound-and-movement)).
-- **A clearer set-up** (`0edc9f8`): shapes are added by their picture, "Draw
-  your own" opens a drawing grid, counts have − and +, three steps and a "next
-  tap" line, and the command line text is under **Advanced** with a link to the
-  repository.
-- **Star Battle on the page** (`0ce6ce6`), with "Make one for me".
+- **Puzzles that cannot work are answered at once**, with the reason: two pairs
+  whose ends take turns around the edge (both solvers ran past 30 s on two such
+  pairs on an empty 10x10), and a pair that walls separate.
+- **Offline copy and releases** (`web/sw.js`): a half-finished upload is not
+  stored; a host that adds to pages changes nothing; a newer release's files are
+  not deleted by the one before; lost files are fetched again; old pages are
+  never shown over new scripts. `tools/check_release.py` checks an upload.
+- **Without python-sat**, packs and `numberlink --generate` no longer stall on
+  large grids.
+- **Timed on a slowed processor** ([docs/WEB.md](docs/WEB.md)).
 
-**Tests:** 238 Python tests passed at `c45b414` (184 at the start of the last
-session). The whole browser suite: **340 passed, 4 skipped by design, 0 failed**
-at `f4cc96a`, in Chromium, Firefox, WebKit and two phone profiles. After that
-run only pack building, the command line and the update test changed; the update
-test was rerun (12 of 12 passed) and checked to fail if a release takes over too
-early. Page figures: 4.85 MB first download, ready in 2.4 s locally and 10.2 s
-at 5 Mbit/s.
+**Tests** (2026-12-24, the final code): 252 Python tests passed. The whole
+browser suite, in Chromium, Firefox, WebKit and two phone profiles: **346
+passed, 6 skipped by design, 1 failed**. The failure was a race in the test
+itself, which looked before a shared link had been drawn: fixed in `1ac8aaf`
+(a test-only change), then 20 of 20 passed, and with the page's link handling
+slowed on purpose the old test fails and the new one passes. Page figures: 4.86
+MB first download, ready in 1.9 s locally and 10.2 s at 5 Mbit/s.
 
 To run the page on a Mac, from a clone of this repository:
 
@@ -56,66 +58,69 @@ then open <http://localhost:8000/>. Ctrl-C stops the server.
 
 ## Reviews
 
-Fresh reviewers were asked to prove the work wrong. What the later rounds found,
-all fixed unless listed under "Not done":
+Fresh reviewers were asked to prove the work wrong. In the last round:
 
 | what was reviewed | the worst it found |
 |---|---|
-| Star Battle library | an unfilled placeholder in the README; large puzzles slow or failing; tests that passed with the checker broken |
-| the new piece set-up | a shared link could put a shell command into the text the page offers to copy; tall pieces could not be swiped |
-| those fixes | control characters in a label could still run something pasted into a terminal; pictures hidden on narrow phones |
-| earlier fix commits and merges | packs repeated a puzzle under other letters and `check-pack` accepted it; merges were clean |
-| the decision log | the 100-square limit without python-sat no longer had a reason; most one-star puzzles gave a star away; older python-sat could build no pack; three false claims in the docs |
-| Star Battle on the page | cancelling "Make one for me" after an answer left the page saying it was still making |
-| the last changes | large packs and `--generate 14x14` still stalled without python-sat; a test change of mine had loosened what it proved |
+| fixes not reviewed before | the offline copy could be stored half old and half new, for good |
+| the edge check and that fix | no solvable puzzle rejected (1.2 million tried); but a host adding to a page stranded returning visitors |
+| the fix for that | a half-written page could be stored; one release deleted the next one's files |
+| pages moved inside the worker | with the stored files lost, old pages ran new scripts; the upload check passed a broken `sw.js` |
+| the worker as a whole | release logic held; a browser storage error could take the site down, and "works offline" could be claimed with nothing stored |
 
-The fixes from the last row (`c45b414`) were not reviewed again.
+All of those are fixed. The last two small fixes (`7aa5506`) were not reviewed
+again.
 
 ## Not done
 
 - **Not checked:** a real phone, a Mac, real Safari, a real screen reader, a
   real web host. Nobody has heard the sounds or watched the movement: the tests
-  count what the page starts. Whether the new piece set-up is clear to a person
-  has not been tried on one. Difficulty scores have never been compared with how
+  count what the page starts. Whether the piece set-up is clear to a person has
+  not been tried on one. Difficulty scores have never been compared with how
   long people take. The python-sat build of the page was only tried briefly.
+  The slow-processor figures are Chromium with a quarter of one core, not a
+  phone.
 - **Known, not fixed:**
+  - A puzzle with no answer that neither check sees can take many minutes,
+    including crossing pairs one square in from the edge or along walls.
   - A drawing grid grows left or up only after **Done** and **Edit shape**.
   - Piece letters can skip (a, b, c, f) after pieces are removed or merged, and
     can differ from the command line's when a paste listed identical pieces
     apart. The placements are the same.
   - **Copy text** copies the arguments, not the full command.
   - `check-pack` on a hostile file can use close to 1 GB of memory.
-  - The search backend can take minutes on some unsolvable 8x8 puzzles without
-    the fill rule.
-  - In WebKit a new release can take over while the old page is still loading,
-    so one visit might mix old and new files; a reload puts it right. Seen only
-    as the early takeover, never as a broken page.
   - Without python-sat, `numberlink -g`, `solve()`, `count()` and `rate()` use
     the plain search on large grids, which can take minutes. Pass
     `--backend builtin` or `backend="builtin"` (`rate()` has no such choice).
-  - One-star Star Battle boards from 12x12 up have many two-square regions,
-    which makes them easier.
+  - In WebKit a new release can take over while the old page is still loading,
+    so one visit might mix old and new files; a reload puts it right. Seen only
+    as the early takeover, never as a broken page.
+  - A host that minifies scripts or styles keeps returning visitors on the
+    release they have. `tools/check_release.py` does not ask for Brotli copies.
+  - `test_ctrl_c_during_sat_is_a_keyboard_interrupt` failed once, on a busy
+    machine, and passed alone and in the runs after.
+- **Another branch, not from this work:** `push/leftovers-2026-12-23`
+  (`whiteout.py`, a tangram README) was reviewed and not changed. Its fewest-step
+  answers are right (3,780 cases against brute force), but a solved grid is
+  reported as having no solution (`if solution:` should be
+  `if solution is not None:`), 5x5 runs out of memory, and the README's solve
+  example fails.
 
 ## Decided
 
 The page stays with the built-in solver (2026-12-23); see
-[BLOCKING_QUESTIONS_PUSH.md](BLOCKING_QUESTIONS_PUSH.md). Other choices, each
-with how to undo it, are in [DECISIONS_PUSH.md](DECISIONS_PUSH.md).
+[BLOCKING_QUESTIONS_PUSH.md](BLOCKING_QUESTIONS_PUSH.md). Difficulty words stay
+as they are until real players have rated puzzles. Other choices, each with how
+to undo it, are in [DECISIONS_PUSH.md](DECISIONS_PUSH.md).
 
-## Open questions, with recommended answers
+## For you, one at a time
 
-1. **Is adding and building pieces clear now?** Recommended: try it on the Mac
-   and a phone, and say which step still confuses.
-2. **Do the sounds and timings feel right?** Recommended: listen before changing
-   anything. Pitch, loudness and length are in `web/juice.js`.
-3. **Difficulty words.** They are round numbers, not calibrated, and not
-   comparable between types: tiling boards from 6x6 to 10x10 never scored below
-   "medium", while small ones score "easy" or "very easy". Recommended: leave
-   them until real players have rated some puzzles.
-4. **Before publishing:** merge `push/web-frontend` into the default branch,
+1. **Now: try it on your Mac and a phone** with the commands above. Is adding
+   and building pieces clear, and do the sounds feel right? Recommended: note
+   the first step that confuses, and change nothing else until then.
+2. **Only when you want to publish:** merge `push/web-frontend` into `main`,
    which the page's GitHub link leads to and which does not have the command
-   yet. Recommended: also send the page's content security policy as a header
-   from the host.
+   yet. Recommended: do it then, not before.
 
 ## Prompt for the next session
 
@@ -124,14 +129,11 @@ Project: puzzle-solvers. This repository is public. Base push/web-frontend.
 Work on push/next. Read HANDOFF_PUSH.md, DECISIONS_PUSH.md and docs/WEB.md
 first, and run the tests to record the baseline.
 
-1. [Say what was confusing about adding pieces, if anything still is.]
-2. Difficulty words: show only the score for tiling on the page and the command
-   line, unless I say otherwise.
-3. Say in words, on the page and the command line, when two Numberlink pairs
-   have all four ends on the rim in alternating order, so can never be joined;
-   cross-check it against the search.
-4. Time the page's solve, rating and "Make one for me" on a slow processor
-   (CPU throttling in Chromium) and lower its size limits if they take too long.
+1. Here is what confused me or felt wrong on my Mac and phone: [fill in].
+2. Reproduce in WebKit a new release taking over while the old page loads, and
+   fix it if it can leave a broken page.
+3. Fix the faults listed in HANDOFF_PUSH.md on push/leftovers-2026-12-23, on a
+   branch cut from it, if I say I want that code kept.
 
 The page stays with the built-in solver; don't change that.
 Keep the licence as it is. Mention no other project of mine. Don't publish or
