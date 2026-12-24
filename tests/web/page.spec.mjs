@@ -493,6 +493,8 @@ test("wide and tall pieces stay on a narrow screen", async ({ page }) => {
   });
   for (const piece of ["4", "5", "10", "30", "1.1.1.1.1.1.1.1.1.1.1.1"]) {
     await open(page, `./#b=12.12&p=${piece}`);
+    // From "./" only the part after # changes, so the page draws it a moment later.
+    await expect(page.locator("#pieces .piece")).toHaveCount(1);
     expect(await inside(), piece).toBe(true);
     await page.click(".piece .edit");
     expect(await inside(), `${piece}, editing`).toBe(true);
