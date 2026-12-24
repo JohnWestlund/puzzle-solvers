@@ -201,14 +201,14 @@ def solutions(puzzle, limit: int | None = None,
     If ``stats`` is given, ``nodes`` counts SAT decisions, ``guesses`` counts
     conflicts and ``max_nodes`` limits the conflicts counted on that object.
     These are not comparable with the search backend's counters. ``shortcut=False`` skips the
-    parity test and leaves everything to the SAT model (for cross-checks).
+    parity and edge-crossing tests and leaves everything to the SAT model (for cross-checks).
     """
     if engine != "builtin" and _Solver is None:
         raise ImportError("the SAT backend needs python-sat: pip install python-sat")
     stats = stats if stats is not None else SearchStats()
     if limit is not None and limit <= 0:
         return
-    if shortcut and not puzzle.parity_ok():
+    if shortcut and (not puzzle.parity_ok() or puzzle.rim_crossing()):
         return
     model = Model(puzzle)
     if any(not c for c in model.clauses):

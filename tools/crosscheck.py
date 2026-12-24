@@ -10,10 +10,11 @@ puzzle and makes the exit status 1.
 
 When the puzzle is unique the two solutions themselves are compared.
 
-Both backends share one shortcut, ``Numberlink.parity_ok``. Whenever it says a
-puzzle is unsolvable, the SAT model is also run without it and must agree, and
+Both backends share two shortcuts, ``Numberlink.parity_ok`` and
+``Numberlink.rim_crossing``. Whenever one says a puzzle is unsolvable, the SAT
+model is also run without them and must agree, and
 so is the search on grids of up to RAW_SEARCH_CELLS cells. On bigger grids the
-search without the shortcut can run for hours, so there it is not compared.
+search without them can run for hours, so there it is not compared.
 
 Some unsolvable 8x8 puzzles without the fill rule take the search backend
 several minutes, so an unlucky seed can be slow.
@@ -105,6 +106,9 @@ class _NoShortcut(Numberlink):
     def parity_ok(self) -> bool:
         return True
 
+    def rim_crossing(self):
+        return None
+
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -135,16 +139,16 @@ def main(argv=None) -> int:
         (a, a_bad, a_keys), (b, b_bad, b_keys) = results[sat], results["search"]
         if a == b == 1 and a_keys != b_keys:
             a_bad = a_bad + ["unique, but the two solutions differ"]
-        if not p.parity_ok():
-            outcomes["parity"] += 1
+        if not p.parity_ok() or p.rim_crossing():
+            outcomes["parity" if not p.parity_ok() else "rim"] += 1
             if next(numberlink_sat.solutions(p, 1, shortcut=False, engine=engine),
                     None) is not None:
-                a_bad = a_bad + ["parity_ok() rejects a puzzle that SAT solves"]
+                a_bad = a_bad + ["a shortcut rejects a puzzle that SAT solves"]
             if p.width * p.height <= RAW_SEARCH_CELLS:
                 outcomes["raw search"] += 1
                 raw = _NoShortcut(p.width, p.height, p.pairs, p.walls, p.fill)
                 if raw.count(1, backend="search"):
-                    a_bad = a_bad + ["parity_ok() rejects a puzzle that the search solves"]
+                    a_bad = a_bad + ["a shortcut rejects a puzzle that the search solves"]
         elif b == 0:
             outcomes["searched"] += 1
         if a != b or a_bad or b_bad:
@@ -162,7 +166,8 @@ def main(argv=None) -> int:
         print(f"  {kind:10} " + "  ".join(f"{o} {c}" for o, c in row.items()))
     total = {o: sum(outcomes[k, o] for k in KINDS) for o in ("unsolvable", "unique", "several")}
     print("  all        " + "  ".join(f"{o} {c}" for o, c in total.items()))
-    print(f"  unsolvable by parity: {outcomes['parity']} (all re-run on the raw SAT model, "
+    print(f"  unsolvable by parity: {outcomes['parity']}, by crossing on the edge: "
+          f"{outcomes['rim']} (all re-run on the raw SAT model, "
           f"{outcomes['raw search']} on the raw search)")
     print(f"  unsolvable otherwise: {outcomes['searched']}")
     print("  longest side: " + "  ".join(f"{s}:{sizes[s]}" for s in sorted(sizes)))

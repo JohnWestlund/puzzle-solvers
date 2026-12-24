@@ -147,6 +147,40 @@ class Numberlink:
             excess[area[a]] -= (colour[a] + colour[b]) // 2
         return not any(excess)
 
+    def rim_crossing(self) -> tuple[str, str] | None:
+        """Two pairs whose ends take turns around the edge of the grid, or None.
+
+        Two paths inside a rectangle that join alternating points of its edge
+        have to cross, so such a puzzle has no solution, filled or not, however
+        its walls lie. Search can take a very long time to find that out: two
+        pairs at opposite corners of an empty 10x10 are enough.
+        """
+        right, bottom = self.width - 1, self.height - 1
+
+        def place(cell: Cell) -> int | None:    # distance round the edge
+            x, y = cell
+            if y == 0:
+                return x
+            if x == right:
+                return right + y
+            if y == bottom:
+                return right + bottom + (right - x)
+            if x == 0:
+                return 2 * right + bottom + (bottom - y)
+            return None
+
+        seen: list[tuple[str, int, int]] = []
+        for label, ends in self.pairs.items():
+            places = [place(end) for end in ends]
+            if None in places:
+                continue
+            low, high = sorted(places)
+            for other, a, b in seen:
+                if (low < a < high) != (low < b < high):
+                    return other, label
+            seen.append((label, low, high))
+        return None
+
     def cut_off(self) -> str | None:
         """A label whose two ends walls separate, or None."""
         for label, (start, goal) in self.pairs.items():
@@ -161,6 +195,23 @@ class Numberlink:
             if goal not in seen:
                 return label
         return None
+
+    def why_unsolvable(self) -> str:
+        """Why there is no solution, in words, when a check that needs no search
+        proves it; "" when none does (which is not to say there is one)."""
+        cut = self.cut_off()
+        if cut:
+            return f"Walls cut the two {cut} squares off from each other."
+        crossing = self.rim_crossing()
+        if crossing:
+            a, b = crossing
+            return (f"Going round the edge of the grid you meet {a}, {b}, {a}, {b}, "
+                    f"so the {a} path and the {b} path would have to cross.")
+        if not self.parity_ok():
+            return ("Colour the squares like a chessboard: the paths could never use the "
+                    "right number of black and white squares"
+                    + (" in every walled-off area." if self.walls else "."))
+        return ""
 
     def solutions(self, limit: int | None = None,
                   stats: SearchStats | None = None,
@@ -182,7 +233,7 @@ class Numberlink:
     def _search(self, limit: int | None,
                 stats: SearchStats | None) -> Iterator[dict[str, list[Cell]]]:
         stats = stats if stats is not None else SearchStats()
-        if not self.parity_ok():
+        if not self.parity_ok() or self.rim_crossing():
             stats.visit(0)
             return
         w, h = self.width, self.height

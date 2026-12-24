@@ -130,14 +130,7 @@ def puzzle_from(request: dict):
 def _why_none(puzzle) -> str:
     """A reason a person can check, when a cheap one exists."""
     if isinstance(puzzle, Numberlink):
-        cut = puzzle.cut_off()
-        if cut:
-            return f"Walls cut the two {cut} squares off from each other."
-        if not puzzle.parity_ok():
-            return ("Colour the squares like a chessboard: the paths could never use the "
-                    "right number of black and white squares"
-                    + (" in every walled-off area." if puzzle.walls else "."))
-        return ""
+        return puzzle.why_unsolvable()
     if isinstance(puzzle, StarBattle):
         if len(puzzle.regions) != puzzle.width:
             return (f"A {puzzle.width} × {puzzle.width} board needs exactly {puzzle.width} "
