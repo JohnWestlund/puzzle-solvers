@@ -298,6 +298,7 @@ test("a lost store is filled again, and its pages never dress another release", 
       await page.goto(site);
       await expect(page.locator("h1")).toHaveText("Puzzle solver 2");
       await page.waitForTimeout(3000);        // time for any refill to give up
+      await expect(page.locator("#engine")).not.toContainText("works offline");
       await page.close();
     }
   } finally {
