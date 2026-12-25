@@ -141,16 +141,25 @@ def licence_index(entries) -> bytes:
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#1a2331">
 <title>Licences</title>
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../style.css">
 </head>
 <body>
+<header>
 <h1>Licences</h1>
 <p><a href="../index.html">Back to the puzzle solver</a></p>
+</header>
+<main class="doc">
+<section>
 <p>What this page is made of, with the licence text of each part.</p>
 <ul>
 {items}
 </ul>
+</section>
+</main>
 </body>
 </html>
 """.encode()

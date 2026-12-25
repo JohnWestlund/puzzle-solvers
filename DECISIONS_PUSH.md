@@ -288,3 +288,15 @@ judgement calls.
   `integrity` in `web/sw.js`, or fetch the pages again instead of `PAGES`.
 - **Difficulty words stay**, tiling included: the case for hiding them rested on
   a sentence that was too broad (small tiling boards do score "easy").
+
+## The look (2026-12-25)
+
+- **Dark terminal theme only**, replacing the light and dark pair: monospace from
+  the system, each half of the page a window with a title bar, one purple accent
+  (`#d2a8ff`), twelve brighter piece colours spaced further apart,
+  also as seen with red-green colour blindness. No font or
+  other file was added. Contrast was measured, not judged by eye: piece letters
+  are at least 5:1 on their colour, control edges 3:1. **Undo:** take
+  `web/style.css` and `web/icon.svg` from the commit before this note's;
+  **another accent:** change `--accent` in
+  `web/style.css` and the path colour in `web/icon.svg`.

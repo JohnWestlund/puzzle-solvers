@@ -336,7 +336,7 @@ function paintCell(x, y, answer, order) {
         ["inset 3px 0", x - 1, y], ["inset -3px 0", x + 1, y]];
       el.style.boxShadow = edges
         .filter(([, nx, ny]) => answer.get(`${nx},${ny}`)?.step !== k)
-        .map(([at]) => `${at} 0 0 var(--fg)`).join(", ");
+        .map(([at]) => `${at} 0 0 var(--bg)`).join(", ");
     }
   } else {
     what = "to cover";
@@ -369,8 +369,12 @@ function showNext() {
     const [width] = size();
     const have = regions().size;
     const count = have < width ? `${have} of ${width} regions so far.`
-      : have > width ? `${have} regions, but the board needs ${width}.` : `${width} regions: all there.`;
-    text = `${act} to paint region ${state.starbattle.brush}. ${count}`;
+      : have > width ? `${have} regions, but the board needs ${width}.` : `${width} region${width > 1 ? "s" : ""}: all there.`;
+    const { brush } = state.starbattle;
+    // With one region on the board, painting with it would change nothing.
+    text = have === 1 && width > 1 && regions().has(brush)
+      ? `Press + New region, then ${act.toLowerCase()} to paint it. ${count}`
+      : `${act} to paint region ${brush}. ${count}`;
   }
   else if (tool() === "wall") text = `${act} to add walls.`;
   else if (tool() === "erase") text = `${act} to rub out.`;
@@ -1035,13 +1039,18 @@ function addPiece(cells, count = 1) {
 
 /** After any edit: the old answer is gone, and the text follows the drawing. */
 function changed({ pieces = false, keepHash = false, quiet = false } = {}) {
-  if (busy) stop("Cancelled: the puzzle changed.");
+  const stopped = busy;
+  if (stopped) stop("Cancelled: the puzzle changed.");
   stopReplay();
   gridEl.parentElement.classList.remove("refused");
   cue.spent = false;
   if (state.answer || $("status").dataset.kind) {
+    const kind = $("status").dataset.kind;
+    const solved = state.answer || ["unique", "multiple", "none"].includes(kind);
     state.answer = null;
-    showStatus("", "Changed since it was last solved.");
+    // A solve that the change itself cut short keeps saying so.
+    if (solved) showStatus("", "Changed since it was last solved.");
+    else if (!stopped) showStatus("", "Not solved yet.");
     $("rating").textContent = "";
     $("rate").hidden = true;
     $("solution-text").hidden = true;
@@ -1112,7 +1121,7 @@ function refresh({ keepHash = false } = {}) {
     : tiling
     ? "Tap a square, or press Space, to cut a hole or fill it again. Drag to paint. Arrow keys move, "
       + "on the board and on a piece being drawn; Escape closes the piece."
-    : "Tap an empty square to place the next letter, a letter to remove it. "
+    : "With Letters chosen, tap an empty square to place the next letter, or a letter to remove it. "
       + "Keys: arrows move, a to z place a letter, # makes a wall, Delete clears.";
   $("grid-help").textContent += " On a touch screen, swiping a grid too big to show whole moves it.";
   [$("width").value, $("height").value] = size();
@@ -1543,7 +1552,7 @@ async function make() {
     load({ type: "starbattle", grid: reply.grid, stars: state.starbattle.stars });
     state.answer = null;
     refresh();
-    showStatus("", "A new puzzle is on the board. Press Solve to see its answer.");
+    showStatus("made", "A new puzzle is on the board. Press Solve to see its answer.");
     bringGridIntoView();
     juice.click();
     announce("A new puzzle is on the board.");
@@ -1574,7 +1583,8 @@ $("use-text").addEventListener("click", () => {
     if (busy) stop("Cancelled: the puzzle changed.");
     load(puzzle);
   } catch (error) {
-    $("paste-error").textContent = `That text is not a puzzle. ${error.message}`;
+    $("paste-error").textContent = $("text").value.trim()
+      ? `That text is not a puzzle. ${error.message}` : error.message;
     return;
   }
   state.answer = null;

@@ -34,5 +34,5 @@ test("screenshots", async ({ page }, info) => {
   await page.check('input[name="type"][value="numberlink"]');
   await paste(page, "A,3,B.5.A,3,B");
   await solve(page);
-  await page.screenshot({ ...still, path: `${folder}/${which}-no-solution.png` });
+  await page.screenshot({ ...still, path: `${folder}/${which}-no-solution.png`, fullPage: true });
 });

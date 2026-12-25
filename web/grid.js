@@ -175,5 +175,5 @@ export function parsePaste(input) {
       rotate: flags.has("--rotate"), reflect: flags.has("--reflect"),
     };
   }
-  throw new Error("Found no puzzle: expected -g for Numberlink or -b and -p for tiling.");
+  throw new Error("Found no puzzle: expected -g for Numberlink, -b and -p for tiling, or -g and --stars for Star Battle.");
 }
