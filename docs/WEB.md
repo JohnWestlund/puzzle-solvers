@@ -243,10 +243,9 @@ smaller, but would be a second solver to maintain.
 ## Ready for visitors
 
 Test names are in `tests/web/page.spec.mjs` unless another file is named. The
-last full runs, on 2026-12-24: 252 Python tests passed; 346 browser tests passed,
-6 were skipped by design and 1 failed from a race in the test itself (fixed, then
-passed 20 times), across Chromium, Firefox, WebKit, an iPhone 13 profile and a
-Pixel 7 profile.
+last full runs, on 2026-12-25: 252 Python tests passed; 350 browser tests passed
+and 6 were skipped by design, across Chromium, Firefox, WebKit, an iPhone 13
+profile and a Pixel 7 profile.
 
 **Drawing and sharing**
 

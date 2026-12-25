@@ -9,7 +9,7 @@ into `main`, and the licence is unchanged.
 |---|---|---|
 | `push/sat-backend` | `claude/generalize-solvers` | steps 1-5 as first delivered, ending at `24b4d71` |
 | `push/web-frontend` | `push/sat-backend` | **everything**: the above, part 2, step 6, later fixes, and this file. Use this one |
-| `claude/zealous-edison-0mep5g` | `push/web-frontend` | where the edge check was built; merged back into `push/web-frontend` |
+| `claude/zealous-edison-0mep5g` | `push/web-frontend` | where the edge check was built (merged back), and now [patches/](https://github.com/johnwestlund/puzzle-solvers/tree/claude/zealous-edison-0mep5g/patches) with fixes for `push/leftovers-2026-12-23` |
 
 ## Done
 
@@ -36,13 +36,10 @@ Added in the last round (2026-12-23 and 24):
   large grids.
 - **Timed on a slowed processor** ([docs/WEB.md](docs/WEB.md)).
 
-**Tests** (2026-12-24, the final code): 252 Python tests passed. The whole
-browser suite, in Chromium, Firefox, WebKit and two phone profiles: **346
-passed, 6 skipped by design, 1 failed**. The failure was a race in the test
-itself, which looked before a shared link had been drawn: fixed in `1ac8aaf`
-(a test-only change), then 20 of 20 passed, and with the page's link handling
-slowed on purpose the old test fails and the new one passes. Page figures: 4.86
-MB first download, ready in 1.9 s locally and 10.2 s at 5 Mbit/s.
+**Tests** (2026-12-25, code at `77b1979`): 252 Python tests passed. The whole
+browser suite, in Chromium, Firefox, WebKit and two phone profiles: **350
+passed, 6 skipped by design, none failed**. Page figures: 4.86 MB first
+download, ready in 1.9 s locally and 10.2 s at 5 Mbit/s.
 
 To run the page on a Mac, from a clone of this repository:
 
@@ -68,8 +65,11 @@ Fresh reviewers were asked to prove the work wrong. In the last round:
 | pages moved inside the worker | with the stored files lost, old pages ran new scripts; the upload check passed a broken `sw.js` |
 | the worker as a whole | release logic held; a browser storage error could take the site down, and "works offline" could be claimed with nothing stored |
 
-All of those are fixed. The last two small fixes (`7aa5506`) were not reviewed
-again.
+All of those are fixed. On 2026-12-25 the last two small fixes (`7aa5506`) were
+reviewed: the fallback held, but "works offline" could still be claimed while
+lost files were on their way back. Fixed in `77b1979`, with a test that fails on
+the old code. That final form was tried by the reviewer who proposed it, not by
+another.
 
 ## Not done
 
@@ -99,12 +99,30 @@ again.
     release they have. `tools/check_release.py` does not ask for Brotli copies.
   - `test_ctrl_c_during_sat_is_a_keyboard_interrupt` failed once, on a busy
     machine, and passed alone and in the runs after.
-- **Another branch, not from this work:** `push/leftovers-2026-12-23`
-  (`whiteout.py`, a tangram README) was reviewed and not changed. Its fewest-step
-  answers are right (3,780 cases against brute force), but a solved grid is
-  reported as having no solution (`if solution:` should be
-  `if solution is not None:`), 5x5 runs out of memory, and the README's solve
-  example fails.
+- **WebKit after a dropped connection:** its first page load can fail with an
+  "internal error", and a reload works. It does the same with no service worker,
+  so it is the engine (seen in Playwright's build on Linux), not the page.
+
+## The leftovers branch
+
+`push/leftovers-2026-12-23` is unchanged. Its three faults are fixed in a patch
+on `claude/zealous-edison-0mep5g`
+([how to apply it](https://github.com/johnwestlund/puzzle-solvers/blob/claude/zealous-edison-0mep5g/patches/README.md)),
+not on a branch of their own because no prompt has named one:
+
+- `whiteout.py`: a solved grid is reported as solved; 5x5 and far larger grids
+  solve at once. Same answers as the old search on 12,090 grids it could finish.
+- `tangram.py`: pieces near the bottom of the board were never tried, so solvable
+  boards could be reported unsolvable; the board width was read as hexadecimal.
+- `README.tangram.md`: its pieces covered 32 of 35 squares, so a domino and a
+  single square were added; code fences and one unescaped example fixed.
+
+A fresh reviewer checked 54,000 `whiteout` grids and 248,000 `tangram` puzzles
+against independent solvers without a wrong answer. Older faults it found and
+that are still there: `tangram.py` crashes on an empty piece or on an unreadable
+piece that is not last, and silently leaves out an unreadable last one; some very
+large `whiteout` grids have too many answers to compare and are refused unless
+one or two toggles solve them.
 
 ## Decided
 
