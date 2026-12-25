@@ -1,6 +1,5 @@
 import sys
 import argparse
-from collections import deque
 
 # ANSI color codes
 RED = '\033[91m'
@@ -61,33 +60,119 @@ def is_solved(grid):
     """Check if all cells are True"""
     return all(all(cell for cell in row) for row in grid)
 
-def grid_to_key(grid):
-    """Convert grid to a tuple for use as dictionary key"""
-    return tuple(tuple(row) for row in grid)
+# Pressing a cell twice does nothing and order does not matter, so an answer is
+# a set of cells. Choose the presses in the first row and every later row is
+# forced: the cell above each one is still F exactly when it must be pressed.
+# That leaves only the last row to satisfy, one linear equation per column, so
+# nothing has to be searched move by move.
+
+# Each column of choice left free by those equations doubles the answers to
+# compare. 20 is about a million, a few seconds' work.
+MAX_FREE = 20
+
+def chase(grid):
+    """Every row's presses in terms of the first row's.
+
+    Returns (presses, last_row): presses[r][c] is a bit mask over the first
+    row's cells plus a constant in the top bit, and last_row holds one such
+    mask per column that must come out as zero.
+    """
+    rows, cols = len(grid), len(grid[0])
+    one = 1 << cols
+    above = [0] * cols
+    presses = [[1 << c for c in range(cols)]]
+
+    def still_off(r, above, row):
+        """What is left unlit in row r once it and the row above are pressed."""
+        off = []
+        for c in range(cols):
+            value = (0 if grid[r][c] else one) ^ above[c] ^ row[c]
+            if c > 0:
+                value ^= row[c - 1]
+            if c + 1 < cols:
+                value ^= row[c + 1]
+            off.append(value)
+        return off
+
+    for r in range(rows):
+        off = still_off(r, above, presses[r])
+        above = presses[r]
+        if r + 1 < rows:
+            presses.append(off)
+    return presses, off
+
+def first_rows(equations, cols):
+    """All first rows satisfying the equations, as (one answer, free directions)."""
+    pivots = {}  # pivot column -> its equation, holding no other pivot column
+    for equation in equations:
+        for column, pivot in pivots.items():
+            if equation >> column & 1:
+                equation ^= pivot
+        unknowns = equation & ((1 << cols) - 1)
+        if not unknowns:
+            if equation:
+                return None  # 0 = 1
+            continue
+        column = unknowns.bit_length() - 1
+        for other in pivots:
+            if pivots[other] >> column & 1:
+                pivots[other] ^= equation
+        pivots[column] = equation
+
+    answer = sum(1 << c for c, pivot in pivots.items() if pivot >> cols & 1)
+    free = []
+    for column in range(cols):
+        if column not in pivots:
+            free.append((1 << column) |
+                        sum(1 << c for c, pivot in pivots.items() if pivot >> column & 1))
+    return answer, free
 
 def solve_grid(grid):
-    """Find the minimum steps to make all cells True"""
-    queue = deque([(grid, [])])
-    visited = {grid_to_key(grid)}
-    
-    while queue:
-        current_grid, steps = queue.popleft()
-        
-        if is_solved(current_grid):
-            return steps
-        
-        rows, cols = len(current_grid), len(current_grid[0])
-        for r in range(rows):
-            for c in range(cols):
-                new_grid = toggle_cell(current_grid, r, c)
-                new_key = grid_to_key(new_grid)
-                
-                if new_key not in visited:
-                    visited.add(new_key)
-                    new_steps = steps + [(r, c)]
-                    queue.append((new_grid, new_steps))
-    
-    return None  # No solution found
+    """Find the minimum steps to make all cells True.
+
+    Returns the cells to toggle in reading order (empty if already solved), or
+    None if no set of toggles works. Among equally short answers, the first in
+    reading order.
+    """
+    # Work across the shorter side, which bounds the number of unknowns.
+    flipped = len(grid[0]) > len(grid)
+    if flipped:
+        grid = [list(column) for column in zip(*grid)]
+    cols = len(grid[0])
+
+    presses, last_row = chase(grid)
+    found = first_rows(last_row, cols)
+    if found is None:
+        return None
+    first, free = found
+    if len(free) > MAX_FREE:
+        raise ValueError(f"2^{len(free)} different answers to compare; the grid is too large")
+
+    # An answer as one number, bit r * width + c for a press at (r, c) of the
+    # grid as given, so that comparing a million of them stays quick.
+    width = len(presses) if flipped else cols
+
+    def as_bits(state):
+        bits = 0
+        for r, row in enumerate(presses):
+            for c, mask in enumerate(row):
+                if bin(mask & state).count("1") & 1:
+                    bits |= 1 << (c * width + r if flipped else r * width + c)
+        return bits
+
+    answer = best = as_bits(first | 1 << cols)
+    fewest = bin(best).count("1")
+    changes = [as_bits(direction) for direction in free]
+    for choice in range(1, 1 << len(free)):
+        # Gray code: one free direction changes each time.
+        answer ^= changes[(choice & -choice).bit_length() - 1]
+        count = bin(answer).count("1")
+        if count <= fewest:
+            differ = answer ^ best
+            # Of two equally short answers, keep the one first in reading order.
+            if count < fewest or answer & differ & -differ:
+                best, fewest = answer, count
+    return [divmod(i, width) for i, bit in enumerate(reversed(bin(best)[2:])) if bit == "1"]
 
 def print_grid(grid, highlight_row=None, highlight_col=None, use_colors=True):
     """Print the grid with spacious display"""
@@ -183,9 +268,13 @@ Input Format:
     print(f"{CYAN if use_colors else ''}Initial grid ({rows}x{cols}):{RESET if use_colors else ''}")
     print_grid(grid, use_colors=use_colors)
     
-    solution = solve_grid(grid)
+    try:
+        solution = solve_grid(grid)
+    except ValueError as e:
+        print(f"{RED if use_colors else ''}Error: {e}{RESET if use_colors else ''}")
+        return 1
     
-    if solution:
+    if solution is not None:
         print(f"\n{CYAN if use_colors else ''}Solution found in {len(solution)} steps:{RESET if use_colors else ''}")
         current = grid
         for i, (r, c) in enumerate(solution):
