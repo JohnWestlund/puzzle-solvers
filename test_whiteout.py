@@ -63,12 +63,19 @@ class Solve(unittest.TestCase):
             grid = whiteout.toggle_cell(grid, r, c)
         self.assertTrue(whiteout.is_solved(grid))
 
+    def test_nearly_solved_grid_with_too_many_answers_to_compare(self):
+        for steps in ([(0, 0)], [(3, 4), (20, 7)]):
+            grid = [[True] * 39 for _ in range(39)]
+            for r, c in steps:
+                grid = whiteout.toggle_cell(grid, r, c)
+            self.assertEqual(whiteout.solve_grid(grid), steps)
+
     def test_too_many_answers_is_refused(self):
         saved = whiteout.MAX_FREE
         whiteout.MAX_FREE = 1
         try:
             with self.assertRaises(ValueError):
-                whiteout.solve_grid([[True] * 4 for _ in range(4)])
+                whiteout.solve_grid([[False] * 4 for _ in range(4)])
         finally:
             whiteout.MAX_FREE = saved
 

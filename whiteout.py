@@ -67,7 +67,7 @@ def is_solved(grid):
 # nothing has to be searched move by move.
 
 # Each column of choice left free by those equations doubles the answers to
-# compare. 20 is about a million, a few seconds' work.
+# compare. 20 is about a million: several seconds, more on a long grid.
 MAX_FREE = 20
 
 def chase(grid):
@@ -127,6 +127,27 @@ def first_rows(equations, cols):
                         sum(1 << c for c, pivot in pivots.items() if pivot >> column & 1))
     return answer, free
 
+def up_to_two_steps(grid):
+    """The first answer of at most two toggles, fewest first, or None."""
+    rows, cols = len(grid), len(grid[0])
+    off = sum(1 << (r * cols + c) for r in range(rows) for c in range(cols) if not grid[r][c])
+    if not off:
+        return []
+    changes = []
+    for r in range(rows):
+        for c in range(cols):
+            near = [(r, c), (r - 1, c), (r + 1, c), (r, c - 1), (r, c + 1)]
+            changes.append(sum(1 << (i * cols + j) for i, j in near
+                               if 0 <= i < rows and 0 <= j < cols))
+    where = {change: index for index, change in enumerate(changes)}
+    if off in where:
+        return [divmod(where[off], cols)]
+    for first, change in enumerate(changes):
+        second = where.get(off ^ change)
+        if second is not None and second > first:
+            return [divmod(first, cols), divmod(second, cols)]
+    return None
+
 def solve_grid(grid):
     """Find the minimum steps to make all cells True.
 
@@ -134,6 +155,7 @@ def solve_grid(grid):
     None if no set of toggles works. Among equally short answers, the first in
     reading order.
     """
+    given = grid
     # Work across the shorter side, which bounds the number of unknowns.
     flipped = len(grid[0]) > len(grid)
     if flipped:
@@ -146,6 +168,9 @@ def solve_grid(grid):
         return None
     first, free = found
     if len(free) > MAX_FREE:
+        short = up_to_two_steps(given)
+        if short is not None:
+            return short
         raise ValueError(f"2^{len(free)} different answers to compare; the grid is too large")
 
     # An answer as one number, bit r * width + c for a press at (r, c) of the

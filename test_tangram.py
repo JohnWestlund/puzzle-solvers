@@ -116,6 +116,14 @@ class Solve(unittest.TestCase):
             found += self.check(board, pieces)
         self.assertGreater(found, 40)
 
+    def test_notation(self):
+        for board, piece, fits in [
+                ("2;2", "0,1", 4),              # a blank column before the piece
+                ("2;2", "0;1", 4),              # a blank row above it
+                ("1,-3,1;1,-3,1", "1;1", 2),    # negative numbers widen a row
+                ("2;2", "1,-4,1", 0)]:          # wider than the board, with a gap
+            self.assertIn(f"Piece 1 fits {fits} times", run("-b", board, "-p", piece), (board, piece))
+
     def test_piece_wider_than_the_board_never_fits(self):
         out = run("-b", "2;2", "-p", "4", "-s")
         self.assertIn("Piece 1 fits 0 times", out)

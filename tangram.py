@@ -97,18 +97,21 @@ def placements(board_bitmap, offsets):
         if all(board_bitmap[shift + offset] for offset in offsets):
             yield shift
 
-def count_piece_fits(board_bitmap, offsets, verbosity):
-    count = 0
-    for shift in placements(board_bitmap, offsets):
-        if verbosity >= 3:
-            print(f"\nPiece fits at shift {shift}:")
-            covered = [0] * len(board_bitmap)
+def count_piece_fits(board_bitmap, offsets, piece_len, verbosity):
+    fits = list(placements(board_bitmap, offsets))
+    if verbosity >= 3 and offsets is not None:
+        board_len = len(board_bitmap)
+        for shift in range(board_len - max(offsets, default=0)):
+            shifted_piece_bitmap = [0] * board_len
             for offset in offsets:
-                covered[shift + offset] = 1
-            print_1d_bitmap(covered)
-        count += 1
+                shifted_piece_bitmap[shift + offset] = 1
+            print(f"\nBoard Length:Piece Length & Shift: {board_len}:{piece_len} & {shift}")
+            print("Padded Piece Bitmap:")
+            print_1d_bitmap(shifted_piece_bitmap)
+            print("Bitwise AND Bitmap:")
+            print_1d_bitmap([a & b for a, b in zip(board_bitmap, shifted_piece_bitmap)])
 
-    return count
+    return len(fits)
 
 def shift_board_bitmap(board_bitmap, max_row_length):
     board_len = len(board_bitmap)
@@ -259,7 +262,7 @@ if args.pieces:
         piece_bitmap = convert_to_1d_bitmap(piece_array)
         offsets = piece_offsets(piece_array, max_length)
         piece_offset_map[i + 1] = offsets
-        fits = count_piece_fits(board_bitmap, offsets, args.v)
+        fits = count_piece_fits(board_bitmap, offsets, len(piece_bitmap), args.v)
         piece_fits.append((i + 1, piece_bitmap, fits))
         total_piece_ones += sum(piece_bitmap)
 
