@@ -1389,10 +1389,12 @@ async function keepForOffline() {
   registering = true;
   try {
     await navigator.serviceWorker.register("sw.js");
-    await navigator.serviceWorker.ready;
+    const { active } = await navigator.serviceWorker.ready;
     // "ready" means a worker is in charge, not that its files are stored: they
-    // can have been cleared, and be impossible to fetch again just now.
-    offline = !!await caches.match("worker.js", { ignoreVary: true });
+    // can have been cleared, and still be on their way back. Ask the worker.
+    const { port1, port2 } = new MessageChannel();
+    active.postMessage("stored?", [port2]);
+    offline = await new Promise((done) => { port1.onmessage = ({ data }) => done(data); });
     if (ready) $("engine").textContent = engineText();
   } catch {
     registering = false;          // private windows and plain http: no offline copy

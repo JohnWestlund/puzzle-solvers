@@ -53,6 +53,13 @@ function refill() {
 
 self.addEventListener("install", (event) => event.waitUntil(fill()));
 
+// The page asks before it says it works offline: only this worker knows which
+// store is its own, and whether all of it is there.
+self.addEventListener("message", (event) => event.waitUntil((async () => {
+  await refilling;
+  event.ports[0]?.postMessage(!!await complete().catch(() => null));
+})()));
+
 self.addEventListener("activate", (event) => {
   event.waitUntil((async () => {
     for (const name of await caches.keys()) {

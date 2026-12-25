@@ -295,12 +295,71 @@ test("a lost store is filled again, and its pages never dress another release", 
     moved = true;
     for (let visit = 0; visit < 3; visit += 1) {
       const page = await context.newPage();
-      await page.goto(site);
+      // WebKit can fail the first load after a server has cut its connections,
+      // without sending anything; it does so with no service worker too.
+      await page.goto(site).catch((error) => {
+        if (!error.message.includes("WebKit encountered an internal error")) throw error;
+        return page.goto(site);
+      });
       await expect(page.locator("h1")).toHaveText("Puzzle solver 2");
+      await expect(page.locator("#engine")).toContainText("Solver ready", { timeout: 60_000 });
       await page.waitForTimeout(3000);        // time for any refill to give up
       await expect(page.locator("#engine")).not.toContainText("works offline");
       await page.close();
     }
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+});
+
+test("\"works offline\" waits until a lost store is whole again", async ({ context }) => {
+  test.setTimeout(180_000);
+  let hold = false;
+  const held = [];
+  const server = createServer((request, response) => {
+    const path = new URL(request.url, "http://x").pathname.slice(1) || "index.html";
+    let body;
+    try {
+      body = readFileSync(join(folder, path));
+    } catch {
+      return response.writeHead(404).end();
+    }
+    const send = () => response.writeHead(200, {
+      "Content-Type": TYPES[extname(path)] ?? "application/octet-stream",
+      "Cache-Control": "no-cache",
+    }).end(body);
+    // A file that only the offline copy asks for, held back as if slow.
+    if (hold && path === "licences/zstd.txt") held.push(send);
+    else send();
+  });
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  const site = `http://127.0.0.1:${server.address().port}/`;
+  const stored = (page) => page.evaluate(async () => {
+    let files = 0;
+    for (const name of await caches.keys()) files += (await (await caches.open(name)).keys()).length;
+    return files;
+  });
+  try {
+    const first = await context.newPage();
+    await first.goto(site);
+    await expect(first.locator("#engine")).toContainText("works offline", { timeout: 60_000 });
+    const all = await stored(first);
+    await first.evaluate(async () => {
+      for (const name of await caches.keys()) await caches.delete(name);
+    });
+    await first.close();
+
+    hold = true;
+    const again = await context.newPage();
+    await again.goto(site);
+    await expect(again.locator("#engine")).toContainText("Solver ready", { timeout: 60_000 });
+    await expect.poll(() => stored(again), { timeout: 60_000 }).toBe(all - 1);
+    await again.waitForTimeout(2000);
+    await expect(again.locator("#engine")).not.toContainText("works offline");
+    hold = false;
+    held.splice(0).forEach((send) => send());
+    await expect(again.locator("#engine")).toContainText("works offline", { timeout: 60_000 });
   } finally {
     server.closeAllConnections();
     server.close();
