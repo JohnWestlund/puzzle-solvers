@@ -33,13 +33,11 @@ def get_max_row_length(board_str):
         elements = row.split(',')
         row_length = 0
         for elem in elements:
-            if elem.strip() == '0':
-                row_length += 1
-            else:
-                try:
-                    row_length += int(elem, 16)
-                except ValueError:
-                    raise ValueError(f"Invalid element '{elem}' in board string.")
+            try:
+                # A 0 is one unusable cell; -n is n of them.
+                row_length += abs(int(elem)) or 1
+            except ValueError:
+                raise ValueError(f"Invalid element '{elem}' in board string.")
         max_length = max(max_length, row_length)
 
     return max_length
@@ -75,27 +73,40 @@ def parse_board_or_piece(input_str, max_length):
 def convert_to_1d_bitmap(bit_array):
     return [bit for row in bit_array for bit in row]
 
-def count_piece_fits(board_bitmap, piece_bitmap, max_row_length, verbosity):
-    board_len = len(board_bitmap)
-    piece_len = len(piece_bitmap)
-    count = 0
+def piece_offsets(piece_array, max_row_length):
+    """Where the piece's cells fall in the 1D board, from the placement at 0.
 
-    for shift in range(board_len - piece_len + 1):
-        # Shift the padded piece bitmap
-        shifted_piece_bitmap = [0] * shift + piece_bitmap + [0] * (board_len - (piece_len + shift))
-        
-        # Perform bitwise AND operation
-        bitwise_and_bitmap = [(board_bitmap[k] & shifted_piece_bitmap[k]) for k in range(board_len)]
-        
+    None if the piece is wider than the board. Blank rows above and blank
+    columns to the left of the piece are not part of it.
+    """
+    cells = [(r, c) for r, row in enumerate(piece_array) for c, bit in enumerate(row) if bit]
+    if not cells:
+        return []
+    top = min(r for r, c in cells)
+    left = min(c for r, c in cells)
+    if max(c for r, c in cells) - left >= max_row_length:
+        return None
+    row_length = max_row_length * 2 + 1  # as padded by parse_board_or_piece
+    return [(r - top) * row_length + c - left for r, c in cells]
+
+def placements(board_bitmap, offsets):
+    """Every shift that puts the whole piece on free cells of the board."""
+    if offsets is None:
+        return
+    for shift in range(len(board_bitmap) - max(offsets, default=0)):
+        if all(board_bitmap[shift + offset] for offset in offsets):
+            yield shift
+
+def count_piece_fits(board_bitmap, offsets, verbosity):
+    count = 0
+    for shift in placements(board_bitmap, offsets):
         if verbosity >= 3:
-            print(f"\nBoard Length:Piece Length & Shift: {board_len}:{piece_len} & {shift}")
-            print("Padded Piece Bitmap:")
-            print_1d_bitmap(shifted_piece_bitmap)
-            print("Bitwise AND Bitmap:")
-            print_1d_bitmap(bitwise_and_bitmap)
-        
-        if all((board_bitmap[k] & shifted_piece_bitmap[k]) == shifted_piece_bitmap[k] for k in range(board_len)):
-            count += 1
+            print(f"\nPiece fits at shift {shift}:")
+            covered = [0] * len(board_bitmap)
+            for offset in offsets:
+                covered[shift + offset] = 1
+            print_1d_bitmap(covered)
+        count += 1
 
     return count
 
@@ -145,48 +156,37 @@ def is_all_zeros(bitmap):
 def convert_1d_to_2d(bitmap, rows, cols):
     return [bitmap[i * cols:(i + 1) * cols] for i in range(rows)]
 
-def place_piece_on_board(board_2d, piece_bitmap, shift, piece_number, max_row_length, use_color=False):
+def place_piece_on_board(board_2d, offsets, shift, piece_number, use_color=False):
     letter = string.ascii_letters[piece_number - 1]
     color = COLORS[piece_number % len(COLORS)] if use_color else ""
     reset = RESET_COLOR if use_color else ""
-    piece_len = len(piece_bitmap)
-    board_len = len(board_2d) * len(board_2d[0])
-    shifted_piece_bitmap = [0] * shift + piece_bitmap + [0] * (board_len - piece_len - shift)
-    rows = len(board_2d)
     cols = len(board_2d[0])
 
-    for i in range(rows):
-        for j in range(cols):
-            index = i * cols + j
-            if index < len(shifted_piece_bitmap) and shifted_piece_bitmap[index] == 1:
-                #board_2d[i][j] = color + letter + reset
-                board_2d[i][j] = reset + color + letter
+    for offset in offsets:
+        i, j = divmod(shift + offset, cols)
+        board_2d[i][j] = reset + color + letter
 
-def solve_recursive(board_bitmap, pieces, max_row_length, solution, board_2d, verbosity, use_color=False):
+def solve_recursive(board_bitmap, pieces, solution, board_2d, verbosity, use_color=False):
     if is_all_zeros(board_bitmap):
         print("Solution found:")
-        print_bit_array(board_2d, use_color=use_color, verbosity=args.v)
+        print_bit_array(board_2d, use_color=use_color, verbosity=verbosity)
         return True
 
     if not pieces:
         return False
 
-    piece_number, piece_bitmap = pieces[0]
+    piece_number, offsets = pieces[0]
     remaining_pieces = pieces[1:]
 
-    board_len = len(board_bitmap)
-    piece_len = len(piece_bitmap)
-
-    for shift in range(board_len - piece_len + 1 + max_row_length):
-        shifted_piece_bitmap = [0] * shift + piece_bitmap + [0] * (board_len - piece_len - shift)
-        
-        if all((board_bitmap[k] & shifted_piece_bitmap[k]) == shifted_piece_bitmap[k] for k in range(board_len)):
-            new_board_bitmap = subtract_bitmaps(board_bitmap, shifted_piece_bitmap)
-            new_board_2d = [row[:] for row in board_2d]  # Deep copy of the board
-            place_piece_on_board(new_board_2d, piece_bitmap, shift, piece_number, max_row_length, use_color)
-            new_solution = solution + [(piece_number, shift)]
-            if solve_recursive(new_board_bitmap, remaining_pieces, max_length, new_solution, new_board_2d, verbosity, use_color):
-                return True
+    for shift in placements(board_bitmap, offsets):
+        new_board_bitmap = board_bitmap[:]
+        for offset in offsets:
+            new_board_bitmap[shift + offset] = 0
+        new_board_2d = [row[:] for row in board_2d]  # Deep copy of the board
+        place_piece_on_board(new_board_2d, offsets, shift, piece_number, use_color)
+        new_solution = solution + [(piece_number, shift)]
+        if solve_recursive(new_board_bitmap, remaining_pieces, new_solution, new_board_2d, verbosity, use_color):
+            return True
 
     return False
 
@@ -237,6 +237,7 @@ if args.v >= 1:
 piece_fits = []
 total_piece_ones = 0
 piece_arrays = []
+piece_offset_map = {}
 
 if args.pieces:
     for i, piece in enumerate(args.pieces):
@@ -256,7 +257,9 @@ if args.pieces:
             continue
 
         piece_bitmap = convert_to_1d_bitmap(piece_array)
-        fits = count_piece_fits(board_bitmap, piece_bitmap, max_length, args.v)
+        offsets = piece_offsets(piece_array, max_length)
+        piece_offset_map[i + 1] = offsets
+        fits = count_piece_fits(board_bitmap, offsets, args.v)
         piece_fits.append((i + 1, piece_bitmap, fits))
         total_piece_ones += sum(piece_bitmap)
 
@@ -282,8 +285,8 @@ if args.solve:
         print(f"Error: The number of 1s in the board ({total_board_ones}) and pieces ({total_piece_ones}) are not equal.")
         exit()
 
-    pieces_sorted = [(piece_number, piece_bitmap) for piece_number, piece_bitmap, fits in piece_fits]
+    pieces_sorted = [(piece_number, piece_offset_map[piece_number]) for piece_number, _, _ in piece_fits]
     reset = RESET_COLOR + " " if args.color else " "
     board_2d = [[reset for _ in range(len(board_array[0]))] for _ in range(len(board_array))]
-    if not solve_recursive(board_bitmap, pieces_sorted, max_length, [], board_2d, args.v, args.color):
+    if not solve_recursive(board_bitmap, pieces_sorted, [], board_2d, args.v, args.color):
         print("No solution found.")

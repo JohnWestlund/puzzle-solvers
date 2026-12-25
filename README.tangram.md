@@ -19,6 +19,7 @@ When asked to solve the script provides the first solution it finds.
 
 ```
 python tangram.py --board <board definition>
+```
 
 ### Arguments
 
@@ -41,40 +42,44 @@ Multiple valid cells in a row can be specified using a value > than 1. (e.g. 2 w
 ```
 python3 tangram.py -b "0,0,0,0,2;0,0,0,0,2;0,0,0,3,4;10;10;0,2,0,0,0,2"
 Board:
-+--------------------+
-|0 0 0 0 1 1 0 0 0 0 |
-|0 0 0 0 1 1 0 0 0 0 |
-|0 0 0 1 1 1 1 1 1 1 |
-|1 1 1 1 1 1 1 1 1 1 |
-|1 1 1 1 1 1 1 1 1 1 |
-|0 1 1 0 0 0 1 1 0 0 |
-+--------------------+
++---------------------+
+| _ _ _ _ # # _ _ _ _ |
+| _ _ _ _ # # _ _ _ _ |
+| _ _ _ # # # # # # # |
+| # # # # # # # # # # |
+| # # # # # # # # # # |
+| _ # # _ _ _ # # _ _ |
++---------------------+
+```
 
 #### Use Negative Numbers to specify unusable cells
 
 Negative numbers can be used like positive numbers to specify multiple unusable cells in a row.
 
 ```
-python3 tangram.py -b "0,0,0,0,2;-4,2;-3,4;10;10;0,2,-4,2" 
+python3 tangram.py -b "0,0,0,0,2;-4,2;-3,4;10;10;0,2,-4,2"
+```
 
 However, if the first value in a board definition is negative it needs to be escaped with a \:
 
 ```
-python3 tangram.py -b "-4,2;-4,2;-3,4;10;10;0,2,-4,2"
+python3 tangram.py -b "\-4,2;-4,2;-3,4;10;10;0,2,-4,2"
 Board:
-+--------------------+
-|0 0 0 0 1 1 0 0 0 0 |
-|0 0 0 0 1 1 0 0 0 0 |
-|0 0 0 1 1 1 1 0 0 0 |
-|1 1 1 1 1 1 1 1 1 1 |
-|1 1 1 1 1 1 1 1 1 1 |
-|0 1 1 0 0 0 0 1 1 0 |
-+--------------------+
-
++---------------------+
+| _ _ _ _ # # _ _ _ _ |
+| _ _ _ _ # # _ _ _ _ |
+| _ _ _ # # # # _ _ _ |
+| # # # # # # # # # # |
+| # # # # # # # # # # |
+| _ # # _ _ _ _ # # _ |
++---------------------+
+```
 
 #### Step 2: Add Pieces
 
-sh python tangram.py -b "0,0,0,0,2;0,0,0,0,2;0,0,0,3,4;9,1;9,1;0,2,0,0,0,2" -p "0,0,1;3" "3;0,1" "1;2;1" "1;1;2" "2;2;0,1" "2;1" "2;2" "0,1;0,1;2"
+```sh
+python tangram.py -b "0,0,0,0,2;0,0,0,0,2;0,0,0,3,4;9,1;9,1;0,2,0,0,0,2" -p "0,0,1;3" "3;0,1" "1;2;1" "1;1;2" "2;2;0,1" "2;1" "2;2" "0,1;0,1;2" "2" "1"
+```
 
 
 
@@ -82,7 +87,9 @@ This command adds multiple pieces to the board definition.
 
 #### Step 3: Increase Verbosity
 
-sh python tangram.py -b "0,0,0,0,2;0,0,0,0,2;0,0,0,3,4;9,1;9,1;0,2,0,0,0,2" -p "0,0,1;3" "3;0,1" "1;2;1" "1;1;2" "2;2;0,1" "2;1" "2;2" "0,1;0,1;2" -v
+```sh
+python tangram.py -b "0,0,0,0,2;0,0,0,0,2;0,0,0,3,4;9,1;9,1;0,2,0,0,0,2" -p "0,0,1;3" "3;0,1" "1;2;1" "1;1;2" "2;2;0,1" "2;1" "2;2" "0,1;0,1;2" "2" "1" -v
+```
 
 
 
@@ -90,7 +97,9 @@ This command increases the verbosity level, providing more detailed output.
 
 #### Step 4: Enable Color Coding
 
-sh python tangram.py -b "0,0,0,0,2;0,0,0,0,2;0,0,0,3,4;9,1;9,1;0,2,0,0,0,2" -p "0,0,1;3" "3;0,1" "1;2;1" "1;1;2" "2;2;0,1" "2;1" "2;2" "0,1;0,1;2" -v -c
+```sh
+python tangram.py -b "0,0,0,0,2;0,0,0,0,2;0,0,0,3,4;9,1;9,1;0,2,0,0,0,2" -p "0,0,1;3" "3;0,1" "1;2;1" "1;1;2" "2;2;0,1" "2;1" "2;2" "0,1;0,1;2" "2" "1" -v -c
+```
 
 
 
@@ -98,7 +107,9 @@ This command enables color coding for the pieces.
 
 #### Step 5: Check Solvability
 
-sh python tangram.py -b "0,0,0,0,2;0,0,0,0,2;0,0,0,3,4;9,1;9,1;0,2,0,0,0,2" -p "0,0,1;3" "3;0,1" "1;2;1" "1;1;2" "2;2;0,1" "2;1" "2;2" "0,1;0,1;2" -v -c -s
+```sh
+python tangram.py -b "0,0,0,0,2;0,0,0,0,2;0,0,0,3,4;9,1;9,1;0,2,0,0,0,2" -p "0,0,1;3" "3;0,1" "1;2;1" "1;1;2" "2;2;0,1" "2;1" "2;2" "0,1;0,1;2" "2" "1" -v -c -s
+```
 
 
 
@@ -140,4 +151,6 @@ The `-s` flag checks if the puzzle is solvable by comparing the number of 1s in 
 
 ### Basic Output
 
-sh python tangram.py -b "0,0,0,0,2;0,0,0,0,2;0,0,0,3,4;9,1;9,1;0,2,0,0,0,2"
+```sh
+python tangram.py -b "0,0,0,0,2;0,0,0,0,2;0,0,0,3,4;9,1;9,1;0,2,0,0,0,2"
+```
