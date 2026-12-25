@@ -1,0 +1,932 @@
+From 0f66d5e68452f8563162c71fc33ad2eafd5cb1a9 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 03:28:27 +0000
+Subject: [PATCH 1/3] whiteout: solve by linear algebra; report a solved grid
+ as solved
+
+The search kept every path it had tried, so 5x5 ran out of memory. Presses in
+the first row decide all the others, leaving one equation per column. Answers
+match the old search on every grid it could finish.
+
+A grid that was already solved gave an empty answer, which was read as none.
+
+Co-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01RAtL2yZ1ZaKFuMCKdmnBov
+---
+ test_whiteout.py |  91 +++++++++++++++++++++++++++++
+ whiteout.py      | 145 ++++++++++++++++++++++++++++++++++++++---------
+ 2 files changed, 208 insertions(+), 28 deletions(-)
+ create mode 100644 test_whiteout.py
+
+diff --git a/test_whiteout.py b/test_whiteout.py
+new file mode 100644
+index 0000000..81722c2
+--- /dev/null
++++ b/test_whiteout.py
+@@ -0,0 +1,91 @@
++import itertools
++import random
++import subprocess
++import sys
++import unittest
++from pathlib import Path
++
++import whiteout
++
++HERE = Path(__file__).parent
++
++
++def brute_force(grid):
++    """The shortest set of toggles, first in reading order, by trying them all."""
++    cells = [(r, c) for r in range(len(grid)) for c in range(len(grid[0]))]
++    for count in range(len(cells) + 1):
++        for steps in itertools.combinations(cells, count):
++            current = grid
++            for r, c in steps:
++                current = whiteout.toggle_cell(current, r, c)
++            if whiteout.is_solved(current):
++                return list(steps)
++    return None
++
++
++def grids(rows, cols):
++    for bits in range(1 << rows * cols):
++        yield [[bool(bits >> (r * cols + c) & 1) for c in range(cols)] for r in range(rows)]
++
++
++class Solve(unittest.TestCase):
++    def test_same_answer_as_trying_everything(self):
++        shapes = [(r, c) for r in range(1, 10) for c in range(1, 10) if r * c <= 9]
++        for rows, cols in shapes:
++            for grid in grids(rows, cols):
++                self.assertEqual(whiteout.solve_grid(grid), brute_force(grid), grid)
++
++    def test_larger_grids_sampled(self):
++        rng = random.Random(1)
++        for rows, cols in [(3, 4), (4, 3), (4, 4), (2, 7), (5, 3), (3, 5)]:
++            for _ in range(8):
++                grid = [[rng.random() < 0.5 for _ in range(cols)] for _ in range(rows)]
++                self.assertEqual(whiteout.solve_grid(grid), brute_force(grid), grid)
++
++    def test_solved_grid_takes_no_steps(self):
++        self.assertEqual(whiteout.solve_grid(whiteout.parse_grid("TT,TT")), [])
++
++    def test_five_by_five(self):
++        grid = whiteout.parse_grid(",".join(["FFFFF"] * 5))
++        steps = whiteout.solve_grid(grid)
++        self.assertEqual(len(steps), 15)  # the known answer for Lights Out
++        for r, c in steps:
++            grid = whiteout.toggle_cell(grid, r, c)
++        self.assertTrue(whiteout.is_solved(grid))
++
++    def test_large_grid_answer_works(self):
++        rng = random.Random(2)
++        start = [[True] * 30 for _ in range(40)]
++        for _ in range(200):
++            start = whiteout.toggle_cell(start, rng.randrange(40), rng.randrange(30))
++        grid = start
++        for r, c in whiteout.solve_grid(start):
++            grid = whiteout.toggle_cell(grid, r, c)
++        self.assertTrue(whiteout.is_solved(grid))
++
++    def test_too_many_answers_is_refused(self):
++        saved = whiteout.MAX_FREE
++        whiteout.MAX_FREE = 1
++        try:
++            with self.assertRaises(ValueError):
++                whiteout.solve_grid([[True] * 4 for _ in range(4)])
++        finally:
++            whiteout.MAX_FREE = saved
++
++
++class CommandLine(unittest.TestCase):
++    def run_it(self, grid):
++        return subprocess.run([sys.executable, str(HERE / "whiteout.py"), grid, "--no-color"],
++                              capture_output=True, text=True, encoding="utf-8", timeout=60).stdout
++
++    def test_solved_grid_is_not_reported_unsolvable(self):
++        out = self.run_it("TT,TT")
++        self.assertIn("Solution found in 0 steps", out)
++        self.assertNotIn("No solution", out)
++
++    def test_unsolvable_grid(self):
++        self.assertIn("No solution found", self.run_it("FT"))
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/whiteout.py b/whiteout.py
+index 201f39a..2d860df 100644
+--- a/whiteout.py
++++ b/whiteout.py
+@@ -1,6 +1,5 @@
+ import sys
+ import argparse
+-from collections import deque
+ 
+ # ANSI color codes
+ RED = '\033[91m'
+@@ -61,33 +60,119 @@ def is_solved(grid):
+     """Check if all cells are True"""
+     return all(all(cell for cell in row) for row in grid)
+ 
+-def grid_to_key(grid):
+-    """Convert grid to a tuple for use as dictionary key"""
+-    return tuple(tuple(row) for row in grid)
++# Pressing a cell twice does nothing and order does not matter, so an answer is
++# a set of cells. Choose the presses in the first row and every later row is
++# forced: the cell above each one is still F exactly when it must be pressed.
++# That leaves only the last row to satisfy, one linear equation per column, so
++# nothing has to be searched move by move.
++
++# Each column of choice left free by those equations doubles the answers to
++# compare. 20 is about a million, a few seconds' work.
++MAX_FREE = 20
++
++def chase(grid):
++    """Every row's presses in terms of the first row's.
++
++    Returns (presses, last_row): presses[r][c] is a bit mask over the first
++    row's cells plus a constant in the top bit, and last_row holds one such
++    mask per column that must come out as zero.
++    """
++    rows, cols = len(grid), len(grid[0])
++    one = 1 << cols
++    above = [0] * cols
++    presses = [[1 << c for c in range(cols)]]
++
++    def still_off(r, above, row):
++        """What is left unlit in row r once it and the row above are pressed."""
++        off = []
++        for c in range(cols):
++            value = (0 if grid[r][c] else one) ^ above[c] ^ row[c]
++            if c > 0:
++                value ^= row[c - 1]
++            if c + 1 < cols:
++                value ^= row[c + 1]
++            off.append(value)
++        return off
++
++    for r in range(rows):
++        off = still_off(r, above, presses[r])
++        above = presses[r]
++        if r + 1 < rows:
++            presses.append(off)
++    return presses, off
++
++def first_rows(equations, cols):
++    """All first rows satisfying the equations, as (one answer, free directions)."""
++    pivots = {}  # pivot column -> its equation, holding no other pivot column
++    for equation in equations:
++        for column, pivot in pivots.items():
++            if equation >> column & 1:
++                equation ^= pivot
++        unknowns = equation & ((1 << cols) - 1)
++        if not unknowns:
++            if equation:
++                return None  # 0 = 1
++            continue
++        column = unknowns.bit_length() - 1
++        for other in pivots:
++            if pivots[other] >> column & 1:
++                pivots[other] ^= equation
++        pivots[column] = equation
++
++    answer = sum(1 << c for c, pivot in pivots.items() if pivot >> cols & 1)
++    free = []
++    for column in range(cols):
++        if column not in pivots:
++            free.append((1 << column) |
++                        sum(1 << c for c, pivot in pivots.items() if pivot >> column & 1))
++    return answer, free
+ 
+ def solve_grid(grid):
+-    """Find the minimum steps to make all cells True"""
+-    queue = deque([(grid, [])])
+-    visited = {grid_to_key(grid)}
+-    
+-    while queue:
+-        current_grid, steps = queue.popleft()
+-        
+-        if is_solved(current_grid):
+-            return steps
+-        
+-        rows, cols = len(current_grid), len(current_grid[0])
+-        for r in range(rows):
+-            for c in range(cols):
+-                new_grid = toggle_cell(current_grid, r, c)
+-                new_key = grid_to_key(new_grid)
+-                
+-                if new_key not in visited:
+-                    visited.add(new_key)
+-                    new_steps = steps + [(r, c)]
+-                    queue.append((new_grid, new_steps))
+-    
+-    return None  # No solution found
++    """Find the minimum steps to make all cells True.
++
++    Returns the cells to toggle in reading order (empty if already solved), or
++    None if no set of toggles works. Among equally short answers, the first in
++    reading order.
++    """
++    # Work across the shorter side, which bounds the number of unknowns.
++    flipped = len(grid[0]) > len(grid)
++    if flipped:
++        grid = [list(column) for column in zip(*grid)]
++    cols = len(grid[0])
++
++    presses, last_row = chase(grid)
++    found = first_rows(last_row, cols)
++    if found is None:
++        return None
++    first, free = found
++    if len(free) > MAX_FREE:
++        raise ValueError(f"2^{len(free)} different answers to compare; the grid is too large")
++
++    # An answer as one number, bit r * width + c for a press at (r, c) of the
++    # grid as given, so that comparing a million of them stays quick.
++    width = len(presses) if flipped else cols
++
++    def as_bits(state):
++        bits = 0
++        for r, row in enumerate(presses):
++            for c, mask in enumerate(row):
++                if bin(mask & state).count("1") & 1:
++                    bits |= 1 << (c * width + r if flipped else r * width + c)
++        return bits
++
++    answer = best = as_bits(first | 1 << cols)
++    fewest = bin(best).count("1")
++    changes = [as_bits(direction) for direction in free]
++    for choice in range(1, 1 << len(free)):
++        # Gray code: one free direction changes each time.
++        answer ^= changes[(choice & -choice).bit_length() - 1]
++        count = bin(answer).count("1")
++        if count <= fewest:
++            differ = answer ^ best
++            # Of two equally short answers, keep the one first in reading order.
++            if count < fewest or answer & differ & -differ:
++                best, fewest = answer, count
++    return [divmod(i, width) for i, bit in enumerate(reversed(bin(best)[2:])) if bit == "1"]
+ 
+ def print_grid(grid, highlight_row=None, highlight_col=None, use_colors=True):
+     """Print the grid with spacious display"""
+@@ -183,9 +268,13 @@ Input Format:
+     print(f"{CYAN if use_colors else ''}Initial grid ({rows}x{cols}):{RESET if use_colors else ''}")
+     print_grid(grid, use_colors=use_colors)
+     
+-    solution = solve_grid(grid)
++    try:
++        solution = solve_grid(grid)
++    except ValueError as e:
++        print(f"{RED if use_colors else ''}Error: {e}{RESET if use_colors else ''}")
++        return 1
+     
+-    if solution:
++    if solution is not None:
+         print(f"\n{CYAN if use_colors else ''}Solution found in {len(solution)} steps:{RESET if use_colors else ''}")
+         current = grid
+         for i, (r, c) in enumerate(solution):
+-- 
+2.43.0
+
+
+From 7a1a258ea810fdbf665eaef0cf9e85518917d206 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 03:30:35 +0000
+Subject: [PATCH 2/3] tangram: try every place a piece fits; make the README's
+ solve example solve
+
+Placements near the bottom of the board were skipped, so fit counts were low
+and solvable boards could be reported as unsolvable. The board width was read
+as hexadecimal.
+
+The README's pieces covered 32 of its board's 35 cells: a domino and a single
+cell are added. Its code fences and one unescaped example are fixed.
+
+Co-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01RAtL2yZ1ZaKFuMCKdmnBov
+---
+ README.tangram.md |  61 ++++++++++++--------
+ tangram.py        | 115 +++++++++++++++++++------------------
+ test_tangram.py   | 141 ++++++++++++++++++++++++++++++++++++++++++++++
+ 3 files changed, 237 insertions(+), 80 deletions(-)
+ create mode 100644 test_tangram.py
+
+diff --git a/README.tangram.md b/README.tangram.md
+index f84bd4a..4450f1b 100644
+--- a/README.tangram.md
++++ b/README.tangram.md
+@@ -19,6 +19,7 @@ When asked to solve the script provides the first solution it finds.
+ 
+ ```
+ python tangram.py --board <board definition>
++```
+ 
+ ### Arguments
+ 
+@@ -41,40 +42,44 @@ Multiple valid cells in a row can be specified using a value > than 1. (e.g. 2 w
+ ```
+ python3 tangram.py -b "0,0,0,0,2;0,0,0,0,2;0,0,0,3,4;10;10;0,2,0,0,0,2"
+ Board:
+-+--------------------+
+-|0 0 0 0 1 1 0 0 0 0 |
+-|0 0 0 0 1 1 0 0 0 0 |
+-|0 0 0 1 1 1 1 1 1 1 |
+-|1 1 1 1 1 1 1 1 1 1 |
+-|1 1 1 1 1 1 1 1 1 1 |
+-|0 1 1 0 0 0 1 1 0 0 |
+-+--------------------+
+++---------------------+
++| _ _ _ _ # # _ _ _ _ |
++| _ _ _ _ # # _ _ _ _ |
++| _ _ _ # # # # # # # |
++| # # # # # # # # # # |
++| # # # # # # # # # # |
++| _ # # _ _ _ # # _ _ |
+++---------------------+
++```
+ 
+ #### Use Negative Numbers to specify unusable cells
+ 
+ Negative numbers can be used like positive numbers to specify multiple unusable cells in a row.
+ 
+ ```
+-python3 tangram.py -b "0,0,0,0,2;-4,2;-3,4;10;10;0,2,-4,2" 
++python3 tangram.py -b "0,0,0,0,2;-4,2;-3,4;10;10;0,2,-4,2"
++```
+ 
+ However, if the first value in a board definition is negative it needs to be escaped with a \:
+ 
+ ```
+-python3 tangram.py -b "-4,2;-4,2;-3,4;10;10;0,2,-4,2"
++python3 tangram.py -b "\-4,2;-4,2;-3,4;10;10;0,2,-4,2"
+ Board:
+-+--------------------+
+-|0 0 0 0 1 1 0 0 0 0 |
+-|0 0 0 0 1 1 0 0 0 0 |
+-|0 0 0 1 1 1 1 0 0 0 |
+-|1 1 1 1 1 1 1 1 1 1 |
+-|1 1 1 1 1 1 1 1 1 1 |
+-|0 1 1 0 0 0 0 1 1 0 |
+-+--------------------+
+-
+++---------------------+
++| _ _ _ _ # # _ _ _ _ |
++| _ _ _ _ # # _ _ _ _ |
++| _ _ _ # # # # _ _ _ |
++| # # # # # # # # # # |
++| # # # # # # # # # # |
++| _ # # _ _ _ _ # # _ |
+++---------------------+
++```
+ 
+ #### Step 2: Add Pieces
+ 
+-sh python tangram.py -b "0,0,0,0,2;0,0,0,0,2;0,0,0,3,4;9,1;9,1;0,2,0,0,0,2" -p "0,0,1;3" "3;0,1" "1;2;1" "1;1;2" "2;2;0,1" "2;1" "2;2" "0,1;0,1;2"
++```sh
++python tangram.py -b "0,0,0,0,2;0,0,0,0,2;0,0,0,3,4;9,1;9,1;0,2,0,0,0,2" -p "0,0,1;3" "3;0,1" "1;2;1" "1;1;2" "2;2;0,1" "2;1" "2;2" "0,1;0,1;2" "2" "1"
++```
+ 
+ 
+ 
+@@ -82,7 +87,9 @@ This command adds multiple pieces to the board definition.
+ 
+ #### Step 3: Increase Verbosity
+ 
+-sh python tangram.py -b "0,0,0,0,2;0,0,0,0,2;0,0,0,3,4;9,1;9,1;0,2,0,0,0,2" -p "0,0,1;3" "3;0,1" "1;2;1" "1;1;2" "2;2;0,1" "2;1" "2;2" "0,1;0,1;2" -v
++```sh
++python tangram.py -b "0,0,0,0,2;0,0,0,0,2;0,0,0,3,4;9,1;9,1;0,2,0,0,0,2" -p "0,0,1;3" "3;0,1" "1;2;1" "1;1;2" "2;2;0,1" "2;1" "2;2" "0,1;0,1;2" "2" "1" -v
++```
+ 
+ 
+ 
+@@ -90,7 +97,9 @@ This command increases the verbosity level, providing more detailed output.
+ 
+ #### Step 4: Enable Color Coding
+ 
+-sh python tangram.py -b "0,0,0,0,2;0,0,0,0,2;0,0,0,3,4;9,1;9,1;0,2,0,0,0,2" -p "0,0,1;3" "3;0,1" "1;2;1" "1;1;2" "2;2;0,1" "2;1" "2;2" "0,1;0,1;2" -v -c
++```sh
++python tangram.py -b "0,0,0,0,2;0,0,0,0,2;0,0,0,3,4;9,1;9,1;0,2,0,0,0,2" -p "0,0,1;3" "3;0,1" "1;2;1" "1;1;2" "2;2;0,1" "2;1" "2;2" "0,1;0,1;2" "2" "1" -v -c
++```
+ 
+ 
+ 
+@@ -98,7 +107,9 @@ This command enables color coding for the pieces.
+ 
+ #### Step 5: Check Solvability
+ 
+-sh python tangram.py -b "0,0,0,0,2;0,0,0,0,2;0,0,0,3,4;9,1;9,1;0,2,0,0,0,2" -p "0,0,1;3" "3;0,1" "1;2;1" "1;1;2" "2;2;0,1" "2;1" "2;2" "0,1;0,1;2" -v -c -s
++```sh
++python tangram.py -b "0,0,0,0,2;0,0,0,0,2;0,0,0,3,4;9,1;9,1;0,2,0,0,0,2" -p "0,0,1;3" "3;0,1" "1;2;1" "1;1;2" "2;2;0,1" "2;1" "2;2" "0,1;0,1;2" "2" "1" -v -c -s
++```
+ 
+ 
+ 
+@@ -140,4 +151,6 @@ The `-s` flag checks if the puzzle is solvable by comparing the number of 1s in
+ 
+ ### Basic Output
+ 
+-sh python tangram.py -b "0,0,0,0,2;0,0,0,0,2;0,0,0,3,4;9,1;9,1;0,2,0,0,0,2"
++```sh
++python tangram.py -b "0,0,0,0,2;0,0,0,0,2;0,0,0,3,4;9,1;9,1;0,2,0,0,0,2"
++```
+diff --git a/tangram.py b/tangram.py
+index ba0c7df..6fa1e52 100644
+--- a/tangram.py
++++ b/tangram.py
+@@ -33,13 +33,11 @@ def get_max_row_length(board_str):
+         elements = row.split(',')
+         row_length = 0
+         for elem in elements:
+-            if elem.strip() == '0':
+-                row_length += 1
+-            else:
+-                try:
+-                    row_length += int(elem, 16)
+-                except ValueError:
+-                    raise ValueError(f"Invalid element '{elem}' in board string.")
++            try:
++                # A 0 is one unusable cell; -n is n of them.
++                row_length += abs(int(elem)) or 1
++            except ValueError:
++                raise ValueError(f"Invalid element '{elem}' in board string.")
+         max_length = max(max_length, row_length)
+ 
+     return max_length
+@@ -75,27 +73,40 @@ def parse_board_or_piece(input_str, max_length):
+ def convert_to_1d_bitmap(bit_array):
+     return [bit for row in bit_array for bit in row]
+ 
+-def count_piece_fits(board_bitmap, piece_bitmap, max_row_length, verbosity):
+-    board_len = len(board_bitmap)
+-    piece_len = len(piece_bitmap)
++def piece_offsets(piece_array, max_row_length):
++    """Where the piece's cells fall in the 1D board, from the placement at 0.
++
++    None if the piece is wider than the board. Blank rows above and blank
++    columns to the left of the piece are not part of it.
++    """
++    cells = [(r, c) for r, row in enumerate(piece_array) for c, bit in enumerate(row) if bit]
++    if not cells:
++        return []
++    top = min(r for r, c in cells)
++    left = min(c for r, c in cells)
++    if max(c for r, c in cells) - left >= max_row_length:
++        return None
++    row_length = max_row_length * 2 + 1  # as padded by parse_board_or_piece
++    return [(r - top) * row_length + c - left for r, c in cells]
++
++def placements(board_bitmap, offsets):
++    """Every shift that puts the whole piece on free cells of the board."""
++    if offsets is None:
++        return
++    for shift in range(len(board_bitmap) - max(offsets, default=0)):
++        if all(board_bitmap[shift + offset] for offset in offsets):
++            yield shift
++
++def count_piece_fits(board_bitmap, offsets, verbosity):
+     count = 0
+-
+-    for shift in range(board_len - piece_len + 1):
+-        # Shift the padded piece bitmap
+-        shifted_piece_bitmap = [0] * shift + piece_bitmap + [0] * (board_len - (piece_len + shift))
+-        
+-        # Perform bitwise AND operation
+-        bitwise_and_bitmap = [(board_bitmap[k] & shifted_piece_bitmap[k]) for k in range(board_len)]
+-        
++    for shift in placements(board_bitmap, offsets):
+         if verbosity >= 3:
+-            print(f"\nBoard Length:Piece Length & Shift: {board_len}:{piece_len} & {shift}")
+-            print("Padded Piece Bitmap:")
+-            print_1d_bitmap(shifted_piece_bitmap)
+-            print("Bitwise AND Bitmap:")
+-            print_1d_bitmap(bitwise_and_bitmap)
+-        
+-        if all((board_bitmap[k] & shifted_piece_bitmap[k]) == shifted_piece_bitmap[k] for k in range(board_len)):
+-            count += 1
++            print(f"\nPiece fits at shift {shift}:")
++            covered = [0] * len(board_bitmap)
++            for offset in offsets:
++                covered[shift + offset] = 1
++            print_1d_bitmap(covered)
++        count += 1
+ 
+     return count
+ 
+@@ -145,48 +156,37 @@ def is_all_zeros(bitmap):
+ def convert_1d_to_2d(bitmap, rows, cols):
+     return [bitmap[i * cols:(i + 1) * cols] for i in range(rows)]
+ 
+-def place_piece_on_board(board_2d, piece_bitmap, shift, piece_number, max_row_length, use_color=False):
++def place_piece_on_board(board_2d, offsets, shift, piece_number, use_color=False):
+     letter = string.ascii_letters[piece_number - 1]
+     color = COLORS[piece_number % len(COLORS)] if use_color else ""
+     reset = RESET_COLOR if use_color else ""
+-    piece_len = len(piece_bitmap)
+-    board_len = len(board_2d) * len(board_2d[0])
+-    shifted_piece_bitmap = [0] * shift + piece_bitmap + [0] * (board_len - piece_len - shift)
+-    rows = len(board_2d)
+     cols = len(board_2d[0])
+ 
+-    for i in range(rows):
+-        for j in range(cols):
+-            index = i * cols + j
+-            if index < len(shifted_piece_bitmap) and shifted_piece_bitmap[index] == 1:
+-                #board_2d[i][j] = color + letter + reset
+-                board_2d[i][j] = reset + color + letter
++    for offset in offsets:
++        i, j = divmod(shift + offset, cols)
++        board_2d[i][j] = reset + color + letter
+ 
+-def solve_recursive(board_bitmap, pieces, max_row_length, solution, board_2d, verbosity, use_color=False):
++def solve_recursive(board_bitmap, pieces, solution, board_2d, verbosity, use_color=False):
+     if is_all_zeros(board_bitmap):
+         print("Solution found:")
+-        print_bit_array(board_2d, use_color=use_color, verbosity=args.v)
++        print_bit_array(board_2d, use_color=use_color, verbosity=verbosity)
+         return True
+ 
+     if not pieces:
+         return False
+ 
+-    piece_number, piece_bitmap = pieces[0]
++    piece_number, offsets = pieces[0]
+     remaining_pieces = pieces[1:]
+ 
+-    board_len = len(board_bitmap)
+-    piece_len = len(piece_bitmap)
+-
+-    for shift in range(board_len - piece_len + 1 + max_row_length):
+-        shifted_piece_bitmap = [0] * shift + piece_bitmap + [0] * (board_len - piece_len - shift)
+-        
+-        if all((board_bitmap[k] & shifted_piece_bitmap[k]) == shifted_piece_bitmap[k] for k in range(board_len)):
+-            new_board_bitmap = subtract_bitmaps(board_bitmap, shifted_piece_bitmap)
+-            new_board_2d = [row[:] for row in board_2d]  # Deep copy of the board
+-            place_piece_on_board(new_board_2d, piece_bitmap, shift, piece_number, max_row_length, use_color)
+-            new_solution = solution + [(piece_number, shift)]
+-            if solve_recursive(new_board_bitmap, remaining_pieces, max_length, new_solution, new_board_2d, verbosity, use_color):
+-                return True
++    for shift in placements(board_bitmap, offsets):
++        new_board_bitmap = board_bitmap[:]
++        for offset in offsets:
++            new_board_bitmap[shift + offset] = 0
++        new_board_2d = [row[:] for row in board_2d]  # Deep copy of the board
++        place_piece_on_board(new_board_2d, offsets, shift, piece_number, use_color)
++        new_solution = solution + [(piece_number, shift)]
++        if solve_recursive(new_board_bitmap, remaining_pieces, new_solution, new_board_2d, verbosity, use_color):
++            return True
+ 
+     return False
+ 
+@@ -237,6 +237,7 @@ if args.v >= 1:
+ piece_fits = []
+ total_piece_ones = 0
+ piece_arrays = []
++piece_offset_map = {}
+ 
+ if args.pieces:
+     for i, piece in enumerate(args.pieces):
+@@ -256,7 +257,9 @@ if args.pieces:
+             continue
+ 
+         piece_bitmap = convert_to_1d_bitmap(piece_array)
+-        fits = count_piece_fits(board_bitmap, piece_bitmap, max_length, args.v)
++        offsets = piece_offsets(piece_array, max_length)
++        piece_offset_map[i + 1] = offsets
++        fits = count_piece_fits(board_bitmap, offsets, args.v)
+         piece_fits.append((i + 1, piece_bitmap, fits))
+         total_piece_ones += sum(piece_bitmap)
+ 
+@@ -282,8 +285,8 @@ if args.solve:
+         print(f"Error: The number of 1s in the board ({total_board_ones}) and pieces ({total_piece_ones}) are not equal.")
+         exit()
+ 
+-    pieces_sorted = [(piece_number, piece_bitmap) for piece_number, piece_bitmap, fits in piece_fits]
++    pieces_sorted = [(piece_number, piece_offset_map[piece_number]) for piece_number, _, _ in piece_fits]
+     reset = RESET_COLOR + " " if args.color else " "
+     board_2d = [[reset for _ in range(len(board_array[0]))] for _ in range(len(board_array))]
+-    if not solve_recursive(board_bitmap, pieces_sorted, max_length, [], board_2d, args.v, args.color):
++    if not solve_recursive(board_bitmap, pieces_sorted, [], board_2d, args.v, args.color):
+         print("No solution found.")
+diff --git a/test_tangram.py b/test_tangram.py
+new file mode 100644
+index 0000000..17dc2d3
+--- /dev/null
++++ b/test_tangram.py
+@@ -0,0 +1,141 @@
++import random
++import re
++import shlex
++import string
++import subprocess
++import sys
++import unittest
++from pathlib import Path
++
++HERE = Path(__file__).parent
++
++
++def run(*args):
++    done = subprocess.run([sys.executable, str(HERE / "tangram.py"), *args],
++                          capture_output=True, text=True, timeout=120)
++    assert done.returncode == 0, done.stdout + done.stderr
++    return done.stdout
++
++
++def text(rows):
++    """Rows of 0/1 in the board and piece notation."""
++    return ";".join(",".join("1" if v else "0" for v in row) for row in rows)
++
++
++def normal(cells):
++    top = min(r for r, c in cells)
++    left = min(c for r, c in cells)
++    return frozenset((r - top, c - left) for r, c in cells)
++
++
++def positions(free, piece):
++    """Every way to put a piece, not turned, on free cells."""
++    out = set()
++    for r, c in free:
++        ar, ac = min(piece)
++        put = frozenset((r + pr - ar, c + pc - ac) for pr, pc in piece)
++        if put <= free:
++            out.add(put)
++    return out
++
++
++def coverable(free, pieces):
++    if not free:
++        return not pieces
++    cell = min(free)
++    return any(coverable(free - put, pieces[:i] + pieces[i + 1:])
++               for i, piece in enumerate(pieces)
++               for put in positions(free, piece) if cell in put)
++
++
++def solution(out):
++    """The cells under each letter in the printed answer."""
++    lines = out[out.rindex("Solution found:"):].splitlines()[2:]
++    cells = {}
++    for r, line in enumerate(lines):
++        if line.startswith("+"):
++            break
++        for c in range((len(line) - 2) // 2):
++            letter = line[2 + 2 * c]
++            if letter != " ":
++                cells.setdefault(letter, set()).add((r, c))
++    return cells
++
++
++class Solve(unittest.TestCase):
++    def check(self, board, pieces):
++        """board: rows of 0/1; pieces: sets of (row, column)."""
++        free = frozenset((r, c) for r, row in enumerate(board) for c, v in enumerate(row) if v)
++        args = []
++        for piece in pieces:
++            height = max(r for r, c in piece) + 1
++            width = max(c for r, c in piece) + 1
++            args.append(text([[(r, c) in piece for c in range(width)] for r in range(height)]))
++        out = run("-b", text(board), "-p", *args, "-s")
++        for number, piece in enumerate(pieces, 1):
++            fits = re.search(rf"Piece {number} fits (\d+) times", out)
++            self.assertEqual(int(fits.group(1)), len(positions(free, normal(piece))), out)
++        self.assertEqual("Solution found" in out, coverable(free, [normal(p) for p in pieces]), out)
++        if "Solution found" in out:
++            placed = solution(out)
++            self.assertEqual(frozenset().union(*placed.values()), free, out)
++            self.assertEqual(sum(map(len, placed.values())), len(free), out)
++            for number, piece in enumerate(pieces, 1):
++                self.assertEqual(normal(placed[string.ascii_letters[number - 1]]), normal(piece), out)
++        return "Solution found" in out
++
++    def test_piece_along_the_bottom_and_right(self):
++        self.assertTrue(self.check([[1, 1], [1, 1], [1, 1]], [{(0, 0), (0, 1)}] * 3))
++        self.assertTrue(self.check([[0, 0, 1], [1, 1, 1]], [{(0, 0)}, {(0, 0), (0, 1), (0, 2)}]))
++
++    def test_random_boards_against_an_exact_cover(self):
++        rng = random.Random(1)
++        found = 0
++        for _ in range(120):
++            height, width = rng.randint(1, 4), rng.randint(1, 4)
++            board = [[rng.random() < 0.8 for _ in range(width)] for _ in range(height)]
++            free = [(r, c) for r in range(height) for c in range(width) if board[r][c]]
++            if not free:
++                continue
++            # Cut the board into connected pieces, so that most have an answer.
++            left, pieces = set(free), []
++            while left:
++                piece = {left.pop()}
++                for _ in range(rng.randint(0, 3)):
++                    near = [(r + dr, c + dc) for r, c in piece
++                            for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)) if (r + dr, c + dc) in left]
++                    if not near:
++                        break
++                    cell = rng.choice(sorted(near))
++                    left.remove(cell)
++                    piece.add(cell)
++                pieces.append(set(normal(piece)))
++            if rng.random() < 0.4:  # the same area in other shapes: often no answer
++                area = len(free)
++                pieces = [{(0, i) for i in range(n)} for n in [2] * (area // 2) + [1] * (area % 2)]
++            found += self.check(board, pieces)
++        self.assertGreater(found, 40)
++
++    def test_piece_wider_than_the_board_never_fits(self):
++        out = run("-b", "2;2", "-p", "4", "-s")
++        self.assertIn("Piece 1 fits 0 times", out)
++        self.assertIn("No solution found", out)
++
++
++class Readme(unittest.TestCase):
++    def test_every_command_runs_and_the_solve_example_solves(self):
++        solved = 0
++        for line in (HERE / "README.tangram.md").read_text(encoding="utf-8").splitlines():
++            match = re.match(r"python3? tangram\.py (-b .*)$", line)
++            if not match:
++                continue
++            args = shlex.split(match.group(1))
++            out = run(*args)
++            if "-s" in args:
++                self.assertIn("Solution found", out)
++                solved += 1
++        self.assertEqual(solved, 1)
++
++
++if __name__ == "__main__":
++    unittest.main()
+-- 
+2.43.0
+
+
+From a8529b4b15f541f6ed938bf90aea2d8647065008 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 03:39:34 +0000
+Subject: [PATCH 3/3] Review fixes: nearly solved large grids, -vvv output,
+ more notation tests
+
+whiteout still answers one or two toggles on a grid with too many answers to
+compare. tangram -vvv prints every shift with its bitmaps again. Tests for
+leading blanks, negative widths, pieces wider than the board.
+
+Co-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01RAtL2yZ1ZaKFuMCKdmnBov
+---
+ tangram.py       | 25 ++++++++++++++-----------
+ test_tangram.py  |  8 ++++++++
+ test_whiteout.py |  9 ++++++++-
+ whiteout.py      | 27 ++++++++++++++++++++++++++-
+ 4 files changed, 56 insertions(+), 13 deletions(-)
+
+diff --git a/tangram.py b/tangram.py
+index 6fa1e52..6f11abf 100644
+--- a/tangram.py
++++ b/tangram.py
+@@ -97,18 +97,21 @@ def placements(board_bitmap, offsets):
+         if all(board_bitmap[shift + offset] for offset in offsets):
+             yield shift
+ 
+-def count_piece_fits(board_bitmap, offsets, verbosity):
+-    count = 0
+-    for shift in placements(board_bitmap, offsets):
+-        if verbosity >= 3:
+-            print(f"\nPiece fits at shift {shift}:")
+-            covered = [0] * len(board_bitmap)
++def count_piece_fits(board_bitmap, offsets, piece_len, verbosity):
++    fits = list(placements(board_bitmap, offsets))
++    if verbosity >= 3 and offsets is not None:
++        board_len = len(board_bitmap)
++        for shift in range(board_len - max(offsets, default=0)):
++            shifted_piece_bitmap = [0] * board_len
+             for offset in offsets:
+-                covered[shift + offset] = 1
+-            print_1d_bitmap(covered)
+-        count += 1
++                shifted_piece_bitmap[shift + offset] = 1
++            print(f"\nBoard Length:Piece Length & Shift: {board_len}:{piece_len} & {shift}")
++            print("Padded Piece Bitmap:")
++            print_1d_bitmap(shifted_piece_bitmap)
++            print("Bitwise AND Bitmap:")
++            print_1d_bitmap([a & b for a, b in zip(board_bitmap, shifted_piece_bitmap)])
+ 
+-    return count
++    return len(fits)
+ 
+ def shift_board_bitmap(board_bitmap, max_row_length):
+     board_len = len(board_bitmap)
+@@ -259,7 +262,7 @@ if args.pieces:
+         piece_bitmap = convert_to_1d_bitmap(piece_array)
+         offsets = piece_offsets(piece_array, max_length)
+         piece_offset_map[i + 1] = offsets
+-        fits = count_piece_fits(board_bitmap, offsets, args.v)
++        fits = count_piece_fits(board_bitmap, offsets, len(piece_bitmap), args.v)
+         piece_fits.append((i + 1, piece_bitmap, fits))
+         total_piece_ones += sum(piece_bitmap)
+ 
+diff --git a/test_tangram.py b/test_tangram.py
+index 17dc2d3..31b3216 100644
+--- a/test_tangram.py
++++ b/test_tangram.py
+@@ -116,6 +116,14 @@ class Solve(unittest.TestCase):
+             found += self.check(board, pieces)
+         self.assertGreater(found, 40)
+ 
++    def test_notation(self):
++        for board, piece, fits in [
++                ("2;2", "0,1", 4),              # a blank column before the piece
++                ("2;2", "0;1", 4),              # a blank row above it
++                ("1,-3,1;1,-3,1", "1;1", 2),    # negative numbers widen a row
++                ("2;2", "1,-4,1", 0)]:          # wider than the board, with a gap
++            self.assertIn(f"Piece 1 fits {fits} times", run("-b", board, "-p", piece), (board, piece))
++
+     def test_piece_wider_than_the_board_never_fits(self):
+         out = run("-b", "2;2", "-p", "4", "-s")
+         self.assertIn("Piece 1 fits 0 times", out)
+diff --git a/test_whiteout.py b/test_whiteout.py
+index 81722c2..5a05a67 100644
+--- a/test_whiteout.py
++++ b/test_whiteout.py
+@@ -63,12 +63,19 @@ class Solve(unittest.TestCase):
+             grid = whiteout.toggle_cell(grid, r, c)
+         self.assertTrue(whiteout.is_solved(grid))
+ 
++    def test_nearly_solved_grid_with_too_many_answers_to_compare(self):
++        for steps in ([(0, 0)], [(3, 4), (20, 7)]):
++            grid = [[True] * 39 for _ in range(39)]
++            for r, c in steps:
++                grid = whiteout.toggle_cell(grid, r, c)
++            self.assertEqual(whiteout.solve_grid(grid), steps)
++
+     def test_too_many_answers_is_refused(self):
+         saved = whiteout.MAX_FREE
+         whiteout.MAX_FREE = 1
+         try:
+             with self.assertRaises(ValueError):
+-                whiteout.solve_grid([[True] * 4 for _ in range(4)])
++                whiteout.solve_grid([[False] * 4 for _ in range(4)])
+         finally:
+             whiteout.MAX_FREE = saved
+ 
+diff --git a/whiteout.py b/whiteout.py
+index 2d860df..4027b6a 100644
+--- a/whiteout.py
++++ b/whiteout.py
+@@ -67,7 +67,7 @@ def is_solved(grid):
+ # nothing has to be searched move by move.
+ 
+ # Each column of choice left free by those equations doubles the answers to
+-# compare. 20 is about a million, a few seconds' work.
++# compare. 20 is about a million: several seconds, more on a long grid.
+ MAX_FREE = 20
+ 
+ def chase(grid):
+@@ -127,6 +127,27 @@ def first_rows(equations, cols):
+                         sum(1 << c for c, pivot in pivots.items() if pivot >> column & 1))
+     return answer, free
+ 
++def up_to_two_steps(grid):
++    """The first answer of at most two toggles, fewest first, or None."""
++    rows, cols = len(grid), len(grid[0])
++    off = sum(1 << (r * cols + c) for r in range(rows) for c in range(cols) if not grid[r][c])
++    if not off:
++        return []
++    changes = []
++    for r in range(rows):
++        for c in range(cols):
++            near = [(r, c), (r - 1, c), (r + 1, c), (r, c - 1), (r, c + 1)]
++            changes.append(sum(1 << (i * cols + j) for i, j in near
++                               if 0 <= i < rows and 0 <= j < cols))
++    where = {change: index for index, change in enumerate(changes)}
++    if off in where:
++        return [divmod(where[off], cols)]
++    for first, change in enumerate(changes):
++        second = where.get(off ^ change)
++        if second is not None and second > first:
++            return [divmod(first, cols), divmod(second, cols)]
++    return None
++
+ def solve_grid(grid):
+     """Find the minimum steps to make all cells True.
+ 
+@@ -134,6 +155,7 @@ def solve_grid(grid):
+     None if no set of toggles works. Among equally short answers, the first in
+     reading order.
+     """
++    given = grid
+     # Work across the shorter side, which bounds the number of unknowns.
+     flipped = len(grid[0]) > len(grid)
+     if flipped:
+@@ -146,6 +168,9 @@ def solve_grid(grid):
+         return None
+     first, free = found
+     if len(free) > MAX_FREE:
++        short = up_to_two_steps(given)
++        if short is not None:
++            return short
+         raise ValueError(f"2^{len(free)} different answers to compare; the grid is too large")
+ 
+     # An answer as one number, bit r * width + c for a press at (r, c) of the
+-- 
+2.43.0
+
