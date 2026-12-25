@@ -71,6 +71,50 @@ lost files were on their way back. Fixed in `77b1979`, with a test that fails on
 the old code. That final form was tried by the reviewer who proposed it, not by
 another.
 
+## Look, pictures and wording (2026-12-25)
+
+The page is now a dark terminal theme (see DECISIONS_PUSH.md for how to undo).
+Three fresh reviews looked at the wording, the pictures and the finished change.
+Fixed: statements on the page that were not true (result and status messages,
+which Star Battle boards it can make), star and letter legibility on small
+squares, the focus ring on yellow pieces, tap targets under 40 px, sideways
+scrolling after a long error, and colours too alike for red-green colour blindness.
+
+**Proposed and not done, worst first.** Pictures:
+
+1. No link preview or home-screen icons (`og.jpg`, `favicon.png`,
+   `apple-touch-icon.png`, `icon-512.png`). The preview needs the page's public
+   address, so make it an option of the build, not a line in the repository.
+2. The icon reads as the digit 2. A path between two dots with a star would say
+   more.
+3. The pieces list says "Piece c"; on the solved board its three copies are
+   C, D and E.
+4. Grid lines still cut through placed pieces.
+5. A pasted label of more than three characters spills out of its disc.
+6. Colours repeat after twelve pairs or regions.
+
+Wording (none of it untrue, so left for you):
+
+1. "Difficulty: hard" sounds like hard for a person; it counts the solver's work.
+2. "Next tap places G." appears when every letter already has its pair.
+3. Nowhere does it say that paths never cross.
+4. "Remove 8." would be clearer as "The pieces have 8 too many."
+5. "The solver could not start" gives no next step: add "Reload the page."
+6. "paint as many regions as rows": "as there are rows".
+7. "Make one for me": "Make a puzzle".
+8. "swiping a grid too big to show whole moves it" is stilted.
+9. "Copy text" copies only the puzzle: "Copy puzzle text".
+10. "10 regions: all there.": "10 of 10 regions."
+11. Licences page, "The files you downloaded": "The files your browser loads".
+
+**Before publishing:** the "command line" link goes to the default branch, which
+does not hold this code until it is merged. A shared top bar, footer, canonical
+link and skip link are not here; they belong to wherever the page is published
+(a skip link must not overwrite a puzzle link in the address).
+
+**Nobody checked:** a real phone, Mac, Safari or screen reader, real Windows high
+contrast, or the sounds.
+
 ## Not done
 
 - **Not checked:** a real phone, a Mac, real Safari, a real screen reader, a
