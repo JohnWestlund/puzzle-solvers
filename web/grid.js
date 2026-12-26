@@ -55,6 +55,27 @@ function tooWide() {
   return new Error(`The grid is wider than ${MAX_SIDE} squares.`);
 }
 
+/**
+ * The rows of a tiling board or piece. These are numbers only, so anything else
+ * is refused rather than quietly read as a wall. `what` names it in the message
+ * ("The board", "Piece 2"); puzzlesolvers/tiling.py says the same.
+ */
+export function tilingRows(text, what) {
+  if (!String(text).replaceAll("\\", "").trim()) throw new Error(`${what} is empty.`);
+  if (/\\(?![-\\])/.test(text)) throw new Error(`${what}: a backslash only goes before a '-'.`);
+  let rows;
+  try {
+    rows = parseGrid(text);
+  } catch (error) {
+    const named = error.message.replace(/^The grid( text)?/, what);
+    if (named === error.message) throw new Error(`${what}: ${named}`);
+    throw new Error(named.replace(/^The board has no squares\.$/, "The board has no squares to cover."));
+  }
+  const label = rows.flat().find((cell) => cell !== OPEN && cell !== WALL);
+  if (label !== undefined) throw new Error(`${what}: '${label}' is not a number.`);
+  return rows;
+}
+
 /** The inverse of parseGrid. */
 export function formatGrid(rows) {
   return rows.map((row) => {

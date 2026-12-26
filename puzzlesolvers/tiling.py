@@ -14,6 +14,7 @@ Solutions are lists of ``(piece name, frozenset of cells)``.
 from __future__ import annotations
 
 import random
+import re
 from collections import Counter
 from dataclasses import dataclass
 from typing import Iterable, Iterator, Sequence
@@ -84,6 +85,33 @@ class Piece:
         return cls(name, normalize(gridfmt.cells_of(gridfmt.parse(text))), count)
 
 
+def squares(text: str, what: str) -> set:
+    """The open cells of a board or piece given as text.
+
+    Anything that is not a number is refused, not quietly read as a wall.
+    ``what`` names it in the message ("The board", "Piece 2").
+    """
+    if not isinstance(text, str) or not text.replace("\\", "").strip():
+        raise ValueError(f"{what} is empty.")
+    if re.search(r"\\(?![-\\])", text):            # it would join the digits around it
+        raise ValueError(f"{what}: a backslash only goes before a '-'.")
+    try:
+        rows = gridfmt.parse(text)
+    except ValueError as error:
+        if "too many" in str(error):
+            raise ValueError(f"{what} is too large.") from None
+        rows = []                                       # only separators
+    for row in rows:
+        for cell in row:
+            if cell is not gridfmt.OPEN and cell is not gridfmt.WALL:
+                shown = cell if len(cell) <= 8 else cell[:8] + "..."
+                raise ValueError(f"{what}: {shown!r} is not a number.")
+    cells = gridfmt.cells_of(rows, keep=lambda c: c is gridfmt.OPEN)
+    if not cells:
+        raise ValueError(f"{what} has no squares{' to cover' if what == 'The board' else ''}.")
+    return cells
+
+
 class Tiling:
     """A board and a bag of pieces.
 
@@ -113,11 +141,11 @@ class Tiling:
         Identical pieces are merged into one piece with a count. Pieces are
         named a, b, c ... in the order given.
         """
-        cells = gridfmt.cells_of(gridfmt.parse(board), keep=lambda c: c is gridfmt.OPEN)
+        cells = squares(board, "The board")
         rotate, reflect = kw.get("rotate", False), kw.get("reflect", False)
         bag: dict[Shape, list] = {}
         for i, text in enumerate(pieces):
-            shape = normalize(gridfmt.cells_of(gridfmt.parse(text), keep=lambda c: c is gridfmt.OPEN))
+            shape = normalize(squares(text, f"Piece {i + 1}"))
             key = canonical(shape, rotate, reflect)
             if key in bag:
                 bag[key][2] += 1
@@ -136,6 +164,8 @@ class Tiling:
         out = []
         board = self.board
         for i, piece in enumerate(self.pieces):
+            if len(piece.cells) > len(board):
+                continue             # fits nowhere, and a huge one takes for ever to try
             for shape in orientations(piece.cells, self.rotate, self.reflect):
                 ax, ay = min(shape)          # anchor: put it on every board cell
                 for bx, by in sorted(board):

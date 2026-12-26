@@ -1,7 +1,7 @@
 // The page: drawing a puzzle, sending it to the solver, showing the answer.
 import {
   MAX_PIECES, MAX_SIDE, OPEN, WALL,
-  formatGrid, openCells, parseGrid, parsePaste, shapeText,
+  formatGrid, openCells, parseGrid, parsePaste, shapeText, tilingRows,
 } from "./grid.js";
 import { EXAMPLES, PRESETS } from "./examples.js";
 import * as juice from "./juice.js";
@@ -1150,10 +1150,10 @@ function load(puzzle) {
     if (cells.length !== cells[0].length) throw new Error("A Star Battle board has to be square.");
     state.starbattle = { cells, stars: puzzle.stars, brush: cells[0][0] };
   } else {
-    const cells = parseGrid(puzzle.board).map((row) => row.map((c) => (c === OPEN ? OPEN : WALL)));
+    const cells = tilingRows(puzzle.board, "The board");
     if (puzzle.pieces.length > MAX_PIECES) throw new Error(`More than ${MAX_PIECES} pieces.`);
     const shapes = puzzle.pieces.map((text, i) => {
-      const found = openCells(parseGrid(text));
+      const found = openCells(tilingRows(text, `Piece ${i + 1}`));
       if (!found.length) throw new Error(`Piece ${i + 1} has no squares.`);
       const x0 = Math.min(...found.map((c) => c[0]));
       const y0 = Math.min(...found.map((c) => c[1]));
@@ -1212,6 +1212,8 @@ function loadLink() {
         type: "tiling", board: params.get("b"), pieces: params.getAll("p"),
         rotate: params.has("r"), reflect: params.has("m"),
       });
+    } else if (params.has("p")) {
+      throw new Error("It has pieces but no board.");
     } else return false;
   } catch (error) {
     linkError = `The link does not hold a puzzle this page can read. ${error.message}`;

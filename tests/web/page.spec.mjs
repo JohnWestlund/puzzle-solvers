@@ -549,6 +549,31 @@ test("a small drawing grid is drawn by dragging on a phone held sideways", async
   await expect(page.locator(".piece-grid")).not.toHaveClass(/pans/);
 });
 
+test("bad tiling text is refused and says which part", async ({ page }) => {
+  await open(page);
+  const cells = await page.locator("#grid .cell").count();
+  for (const [text, message] of [
+    ["-b '2' -p ''", "Piece 1 is empty."],
+    ["-b '2' -p '0'", "Piece 1 has no squares."],
+    ["-b '2' -p '2' 'x'", "Piece 2: 'x' is not a number."],
+    ["-b '2' -p '1,x'", "Piece 1: 'x' is not a number."],
+    ["-b '2,x' -p '2'", "The board: 'x' is not a number."],
+    ["-b '...' -p '1'", "The board has no squares to cover."],
+    ["-b '2' -p '31'", "Piece 1 is wider than 30 squares."],
+  ]) {
+    await paste(page, text);
+    await expect(page.locator("#paste-error")).toHaveText(`That text is not a puzzle. ${message}`);
+    await expect(page.locator("#grid .cell")).toHaveCount(cells);     // nothing drawn
+  }
+  await page.goto("about:blank");
+  await open(page, "./#b=2,x&p=2");
+  await expect(page.locator("#paste-error")).toContainText("The board: 'x' is not a number.");
+  await expect(page.locator("#paste-error")).toBeVisible();
+  await page.goto("about:blank");
+  await open(page, "./#p=2");
+  await expect(page.locator("#paste-error")).toContainText("pieces but no board");
+});
+
 test("a label cannot carry a character a terminal would obey", async ({ page }) => {
   for (const code of ["%03", "%1B", "%C2%85", "%1C"]) {
     await page.goto("about:blank");

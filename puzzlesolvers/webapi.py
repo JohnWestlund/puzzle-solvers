@@ -44,13 +44,14 @@ class Refused(ValueError):
 def _guard(text, what: str) -> str:
     """Check the size of grid text before building it (``999999999`` is short
     to type and huge to expand)."""
+    name = what.capitalize() if what.startswith("piece ") else f"The {what}"
     if not isinstance(text, str) or not text.strip():
-        raise Refused(f"The {what} is empty.")
+        raise Refused(f"{name} is empty.")
     if len(text) > 20_000:
-        raise Refused(f"The {what} is too long.")
+        raise Refused(f"{name} is too long.")
     rows = [r for r in text.replace("\\", "").replace(";", ".").split(".") if r.strip(" ,")]
     if len(rows) > MAX_SIDE:
-        raise Refused(f"The {what} has more than {MAX_SIDE} rows.")
+        raise Refused(f"{name} has more than {MAX_SIDE} rows.")
     for row in rows:
         width = 0
         for token in row.split(","):
@@ -64,7 +65,7 @@ def _guard(text, what: str) -> str:
                     raise Refused(f"The label {token[:8]!r}... is too long.")
                 width += 1
         if width > MAX_SIDE:
-            raise Refused(f"The {what} is wider than {MAX_SIDE} squares.")
+            raise Refused(f"{name} is wider than {MAX_SIDE} squares.")
     return text
 
 
@@ -93,11 +94,7 @@ def _tiling(request: dict) -> Tiling:
     if len(pieces) > MAX_PIECES:
         raise Refused(f"More than {MAX_PIECES} pieces.")
     for number, piece in enumerate(pieces, 1):
-        rows = gridfmt.parse(_guard(piece, f"piece {number}"))
-        if not gridfmt.cells_of(rows, keep=lambda c: c is gridfmt.OPEN):
-            raise Refused(f"Piece {number} has no squares.")
-    if not gridfmt.cells_of(gridfmt.parse(board), keep=lambda c: c is gridfmt.OPEN):
-        raise Refused("The board has no squares to cover.")
+        _guard(piece, f"piece {number}")
     return Tiling.from_text(board, pieces, rotate=bool(request.get("rotate")),
                             reflect=bool(request.get("reflect")),
                             use_all=bool(request.get("useAll", True)))

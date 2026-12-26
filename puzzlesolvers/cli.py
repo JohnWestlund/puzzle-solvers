@@ -19,6 +19,7 @@ import argparse
 import json
 import os
 import random
+import re
 import sys
 
 from . import difficulty, numberlink_sat, pack
@@ -27,7 +28,7 @@ from .numberlink import BACKENDS, LARGE, Numberlink
 from .numberlink import generate as generate_numberlink
 from .starbattle import StarBattle
 from .starbattle import generate as generate_starbattle
-from .tiling import PENTOMINOES, TETROMINOES, Tiling
+from .tiling import PENTOMINOES, TETROMINOES, Tiling, squares
 from .tiling import generate as generate_tiling
 
 
@@ -126,12 +127,33 @@ def numberlink_main(argv: list[str] | None = None, prog: str | None = None) -> i
     return 0 if n else 1
 
 
+#: Squares on a board the tiling command will take on; far more than it can
+#: solve, few enough not to exhaust memory. Generating costs much more.
+MAX_BOARD, MAX_GENERATE = 10_000, 2_500
+TOO_LARGE = "this puzzle is too large to solve"
+
+
+class _TilingParser(argparse.ArgumentParser):
+    argv: list[str] = []
+
+    def error(self, message):
+        # "-1,2" reads as an option, and argparse only says a value is missing.
+        dashed = re.compile(r"-\d+[,.;]")             # a lone "-1" is read as a number
+        culprits = (message.split(":", 1)[1].split() if message.startswith("unrecognized")
+                    else self.argv if "expected one argument" in message else [])
+        if any(dashed.match(word) for word in culprits):
+            message += ". A value that starts with '-' needs a backslash: '\\-1,2'"
+        super().error(message)
+
+
 def tiling_main(argv: list[str] | None = None, prog: str | None = None) -> int:
-    ap = argparse.ArgumentParser(prog=prog, description="Polyomino tiling solver")
+    ap = _TilingParser(prog=prog, description="Polyomino tiling solver")
+    ap.argv = list(sys.argv[1:] if argv is None else argv)
     src = ap.add_mutually_exclusive_group(required=True)
     src.add_argument("-b", "--board", help="board string; open cells are cells to cover")
     src.add_argument("--generate", type=_size, metavar="WxH", help="generate a puzzle")
-    ap.add_argument("-p", "--pieces", nargs="*", default=[], help="piece strings")
+    ap.add_argument("-p", "--pieces", nargs="*", action="extend", default=[],
+                    help="piece strings")
     ap.add_argument("--rotate", action="store_true", help="pieces may rotate")
     ap.add_argument("--reflect", action="store_true", help="pieces may be mirrored")
     ap.add_argument("--holes", type=int, default=0, help="holes when generating")
@@ -147,19 +169,47 @@ def tiling_main(argv: list[str] | None = None, prog: str | None = None) -> int:
     ap.add_argument("--backend", choices=("auto", "builtin"), default="auto",
                     help="SAT solver for --difficulty; builtin gives the web page's numbers")
     args = ap.parse_args(argv)
+    if args.max == 0:
+        ap.error("-m must be at least 1, or -1 for all")
+    try:
+        return _tiling(ap, args)
+    except (RecursionError, MemoryError):
+        ap.exit(2, f"{ap.prog}: error: {TOO_LARGE}\n")
 
+
+def _tiling(ap: argparse.ArgumentParser, args: argparse.Namespace) -> int:
     if args.generate:
         w, h = args.generate
-        puzzle = generate_tiling(random.Random(args.seed), w, h,
-                                 shapes=PENTOMINOES if args.pentominoes else TETROMINOES,
-                                 holes=args.holes, rotate=True, reflect=args.reflect,
-                                 unique=args.unique)
+        if w < 1 or h < 1:
+            ap.error("--generate needs a width and height of 1 or more")
+        if w * h > MAX_GENERATE:
+            ap.error(f"--generate makes boards of up to {MAX_GENERATE} squares")
+        if not 0 <= args.holes < w * h:
+            ap.error(f"--holes must be from 0 to {w * h - 1} on a {w}x{h} board")
+        size = 5 if args.pentominoes else 4         # otherwise the search never ends
+        if (w * h - args.holes) % size:
+            ap.error(f"no puzzle found: {w * h - args.holes} squares to cover do not divide "
+                     f"into pieces of {size}")
+        try:
+            puzzle = generate_tiling(random.Random(args.seed), w, h,
+                                     shapes=PENTOMINOES if args.pentominoes else TETROMINOES,
+                                     holes=args.holes, rotate=True, reflect=args.reflect,
+                                     unique=args.unique)
+        except RuntimeError:
+            ap.error("no puzzle found; try another size, --holes or --seed")
         board, pieces = puzzle.to_text()
         print("Puzzle: -b %s -p %s --rotate%s" % (_quoted(board), " ".join(map(_quoted, pieces)),
                                                   " --reflect" if args.reflect else ""))
     else:
-        puzzle = Tiling.from_text(args.board, args.pieces, rotate=args.rotate,
-                                  reflect=args.reflect)
+        try:
+            if len(squares(args.board, "The board")) > MAX_BOARD:
+                ap.error(TOO_LARGE)
+            if not args.pieces:
+                ap.error("give at least one piece with -p")
+            puzzle = Tiling.from_text(args.board, args.pieces, rotate=args.rotate,
+                                      reflect=args.reflect)
+        except ValueError as error:
+            ap.error(str(error))
     print("Board:")
     print(puzzle.render([], color=args.color))
     print()

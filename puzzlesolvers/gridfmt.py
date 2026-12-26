@@ -39,7 +39,10 @@ def parse(text: str) -> list[list]:
             if not token:
                 continue
             if _INT.match(token):
-                n = int(token)
+                digits = token.lstrip("+-").lstrip("0") or "0"
+                if len(digits) > 7:             # int() gives up on thousands
+                    raise ValueError("grid text describes too many cells")
+                n = -int(digits) if token.startswith("-") else int(digits)
                 if len(row) + abs(n) > MAX_CELLS:       # before making the list
                     raise ValueError("grid text describes too many cells")
                 row.extend([OPEN] * n if n > 0 else [WALL] * max(1, -n))

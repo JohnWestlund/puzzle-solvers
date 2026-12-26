@@ -17,12 +17,17 @@ pytestmark = pytest.mark.skipif(NODE is None, reason="Node.js is not installed")
 
 def javascript(calls: list) -> list:
     """Run ``[function, argument]`` pairs through web/grid.js."""
+    return javascript_with([[name, [argument]] for name, argument in calls])
+
+
+def javascript_with(calls: list) -> list:
+    """The same for ``[function, arguments]`` pairs."""
     script = f"""
       import * as grid from {json.dumps(GRID_JS.as_uri())};
       let input = "";
       for await (const chunk of process.stdin) input += chunk;
       const out = JSON.parse(input).map(([name, argument]) => {{
-        try {{ return {{ value: grid[name](argument) }}; }}
+        try {{ return {{ value: grid[name](...argument) }}; }}
         catch (error) {{ return {{ error: error.message }}; }}
       }});
       process.stdout.write(JSON.stringify(out));
@@ -137,3 +142,16 @@ def test_every_example_is_what_its_name_says():
     for name, shape in names.items():
         got = tiling.normalize(gridfmt.cells_of(gridfmt.parse(presets[name])))
         assert tiling.canonical(got, True, True) == tiling.canonical(shape, True, True), name
+
+
+def test_the_page_refuses_tiling_text_as_python_does():
+    cases = [("", "Piece 1"), ("...", "Piece 1"), ("x", "Piece 1"), ("1,x", "Piece 2"),
+             ("1e3", "Piece 1"), ("#2", "The board"), ("2,x", "The board"),
+             ("...", "The board"), ("2\\2", "The board")]
+    replies = javascript_with([["tilingRows", list(case)] for case in cases])
+    for (text, what), reply in zip(cases, replies):
+        with pytest.raises(ValueError) as python:
+            tiling.squares(text, what)
+        assert reply == {"error": str(python.value)}, text
+    good = javascript_with([["tilingRows", ["\\-1,2.3", "The board"]]])
+    assert good == [{"value": gridfmt.parse("\\-1,2.3")}]
