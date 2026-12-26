@@ -179,6 +179,16 @@ class BadInput(unittest.TestCase):
             with self.subTest(board=board[:20], pieces=pieces[:3]):
                 self.assertIn(message, self.refused("-b", board, "-p", *pieces, "-s"))
 
+    def test_text_is_read_as_typed(self):
+        for zero in ["0", "00", "+0", "-0"]:              # each one blank square
+            with self.subTest(zero=zero):
+                self.assertIn("No solution", run("-b", f"1,{zero},1", "-p", "2", "-s"))
+        self.assertIn("Board:", run("-b", "2\x1c", "-p", "2"))       # no crash
+        self.assertIn("is not a number.", self.refused("-b", "1\\2", "-p", "1"))
+        # every -p counts, not only the last
+        self.assertIn("Solution found", run("-b", "4", "-p", "2", "-p", "2", "-s"))
+        self.assertIn("Solution found", run("-b", "\\-1,2", "-p", "\\-1,2", "-s"))
+
     def test_the_largest_that_is_taken(self):
         self.assertIn("fits", run("-b", "52", "-p", *["1"] * 52, "-s"))
         self.assertIn("Board:", run("-b", "100", "-p", "100"))

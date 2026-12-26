@@ -28,30 +28,40 @@ RESET_COLOR = "\033[0m"
 MAX_SIDE = 100
 
 def check_shape(text, name):
-    """Raise ValueError, saying why, for a board or piece that cannot be used."""
+    """The board or piece text with its numbers written plainly, so that the
+    rest reads it as checked. Raises ValueError, saying why, if it cannot be used.
+    """
     if not text.strip():
         raise ValueError(f"{name} is empty.")
     rows = [row for row in text.split('.') if row.strip()]
     if len(rows) > MAX_SIDE:
         raise ValueError(f"{name} has more than {MAX_SIDE} rows.")
     squares = 0
+    plain = []
     for row in rows:
         width = 0
+        numbers = []
         for elem in row.split(','):
             elem = elem.strip()
             if not elem:
                 raise ValueError(f"{name}: a number is missing next to a comma.")
             if not re.fullmatch(r"[+-]?[0-9]+", elem):
                 shown = elem if len(elem) <= 8 else elem[:8] + "..."
-                raise ValueError(f"{name}: '{shown}' is not a number.")
+                raise ValueError(f"{name}: {shown!r} is not a number.")
             # int() itself gives up on thousands of digits
-            number = int(elem) if len(elem.lstrip('+-0')) <= 6 else 10 ** 7
+            digits = elem.lstrip('+-').lstrip('0') or '0'
+            number = int(digits) if len(digits) <= 6 else 10 ** 7
+            if elem.startswith('-'):
+                number = -number
             width += abs(number) or 1
             squares += max(number, 0)
+            numbers.append(str(number))         # "00" and "-0" are "0"
         if width > MAX_SIDE:
             raise ValueError(f"{name} is wider than {MAX_SIDE} squares.")
+        plain.append(','.join(numbers))
     if not squares:
         raise ValueError(f"{name} has no squares{' to cover' if name == 'The board' else ''}.")
+    return '.'.join(plain)
 
 def get_max_row_length(board_str):
     rows = board_str.split('.')
@@ -235,7 +245,7 @@ class CustomArgumentParser(argparse.ArgumentParser):
 
 parser = CustomArgumentParser(description='Solve tangram style grid puzzles')
 parser.add_argument('-b', '--board', type=str, required=True, help='Board definition string.')
-parser.add_argument('-p', '--pieces', type=str, nargs='*', help='Piece definition strings.')
+parser.add_argument('-p', '--pieces', type=str, nargs='*', action='extend', help='Piece definition strings.')
 parser.add_argument('-v', action='count', default=0, help='Increase verbosity level. Up to -vvv.')
 parser.add_argument('-s', '--solve', action='store_true', help='Check if the puzzle is solvable. Returns 1st solution, not all..')
 parser.add_argument('-c', '--color', action='store_true', help='Enable color coding for the pieces.')
@@ -246,19 +256,21 @@ except argparse.ArgumentError as e:
     print(f"Error parsing arguments: {e}")
     exit()
 
-# Remove leading backslashes
-board = args.board.replace('\\', '')
+# Remove the backslashes that keep a leading '-' from reading as an option
+def unescape(text):
+    return re.sub(r"\\+(?=-)", "", text)
+
+board = unescape(args.board)
 # Replace semicolons with commas
 board = board.replace(';', '.')
-pieces = [piece.replace('\\', '').replace(';', '.') for piece in args.pieces or []]
+pieces = [unescape(piece).replace(';', '.') for piece in args.pieces or []]
 
 # Everything is checked before anything is printed or searched.
 try:
-    check_shape(board, "The board")
+    board = check_shape(board, "The board")
     if len(pieces) > len(string.ascii_letters):
         raise ValueError(f"There are more than {len(string.ascii_letters)} pieces.")
-    for number, piece in enumerate(pieces, 1):
-        check_shape(piece, f"Piece {number}")
+    pieces = [check_shape(piece, f"Piece {number}") for number, piece in enumerate(pieces, 1)]
 except ValueError as e:
     parser.exit(2, f"Error: {e}\n")
 
