@@ -147,6 +147,20 @@ contrast, or the sounds.
   "internal error", and a reload works. It does the same with no service worker,
   so it is the engine (seen in Playwright's build on Linux), not the page.
 
+## Tangram and bad input (2026-12-26)
+
+Two side branches, neither merged:
+
+- `push/tangram-bad-input`, cut from `push/web-frontend`: the tiling command line
+  (which `tangram.py` runs) and the page answer bad input with a reason instead
+  of a traceback, a hang, or solving something other than what was typed.
+- `push/leftovers-fixes`, cut from `push/leftovers-2026-12-23`: the patch
+  described below, now applied, and the same for the old `tangram.py`.
+
+**When merging:** both change `tangram.py`. On `push/web-frontend` it is only a
+few lines that call the library, so keep that version and drop the old script's.
+The patch and the "still there" sentence below are out of date.
+
 ## The leftovers branch
 
 `push/leftovers-2026-12-23` is unchanged. Its three faults are fixed in a patch
