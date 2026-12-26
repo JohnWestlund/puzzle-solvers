@@ -145,5 +145,44 @@ class Readme(unittest.TestCase):
         self.assertEqual(solved, 1)
 
 
+class BadInput(unittest.TestCase):
+    def refused(self, *args):
+        """The message the script stops with: no traceback, exit code 2."""
+        done = subprocess.run([sys.executable, str(HERE / "tangram.py"), *args],
+                              capture_output=True, text=True, timeout=60)
+        self.assertEqual(done.returncode, 2, done.stdout + done.stderr)
+        self.assertNotIn("Traceback", done.stderr)
+        return done.stderr
+
+    def test_each_kind_of_bad_input_says_what_is_wrong(self):
+        for board, pieces, message in [
+            ("", ["1"], "The board is empty."),
+            ("0", ["1"], "The board has no squares to cover."),
+            ("...", ["1"], "The board has no squares to cover."),
+            ("x", ["1"], "The board: 'x' is not a number."),
+            ("#2", ["1"], "The board: '#2' is not a number."),
+            ("1_0", ["1"], "The board: '1_0' is not a number."),
+            ("\u0662", ["1"], "is not a number."),
+            ("2,,2", ["1"], "The board: a number is missing next to a comma."),
+            ("999999999", ["1"], "The board is wider than 100 squares."),
+            ("9" * 5000, ["1"], "The board is wider than 100 squares."),
+            (";".join("1" * 101), ["1"], "The board has more than 100 rows."),
+            ("2", [""], "Piece 1 is empty."),
+            ("2", ["2", ""], "Piece 2 is empty."),
+            ("2", ["0"], "Piece 1 has no squares."),
+            ("3", ["x", "2"], "Piece 1: 'x' is not a number."),
+            ("2", ["2", "x"], "Piece 2: 'x' is not a number."),
+            ("2", ["1e3"], "Piece 1: '1e3' is not a number."),
+            ("2", ["999999999"], "Piece 1 is wider than 100 squares."),
+            ("60", ["1"] * 53, "There are more than 52 pieces."),
+        ]:
+            with self.subTest(board=board[:20], pieces=pieces[:3]):
+                self.assertIn(message, self.refused("-b", board, "-p", *pieces, "-s"))
+
+    def test_the_largest_that_is_taken(self):
+        self.assertIn("fits", run("-b", "52", "-p", *["1"] * 52, "-s"))
+        self.assertIn("Board:", run("-b", "100", "-p", "100"))
+
+
 if __name__ == "__main__":
     unittest.main()

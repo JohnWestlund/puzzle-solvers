@@ -1,4 +1,5 @@
 import argparse
+import re
 import string
 import sys
 
@@ -22,6 +23,35 @@ COLORS = [
 ]
 
 RESET_COLOR = "\033[0m"
+
+# The widest and tallest board or piece; far more than this can solve.
+MAX_SIDE = 100
+
+def check_shape(text, name):
+    """Raise ValueError, saying why, for a board or piece that cannot be used."""
+    if not text.strip():
+        raise ValueError(f"{name} is empty.")
+    rows = [row for row in text.split('.') if row.strip()]
+    if len(rows) > MAX_SIDE:
+        raise ValueError(f"{name} has more than {MAX_SIDE} rows.")
+    squares = 0
+    for row in rows:
+        width = 0
+        for elem in row.split(','):
+            elem = elem.strip()
+            if not elem:
+                raise ValueError(f"{name}: a number is missing next to a comma.")
+            if not re.fullmatch(r"[+-]?[0-9]+", elem):
+                shown = elem if len(elem) <= 8 else elem[:8] + "..."
+                raise ValueError(f"{name}: '{shown}' is not a number.")
+            # int() itself gives up on thousands of digits
+            number = int(elem) if len(elem.lstrip('+-0')) <= 6 else 10 ** 7
+            width += abs(number) or 1
+            squares += max(number, 0)
+        if width > MAX_SIDE:
+            raise ValueError(f"{name} is wider than {MAX_SIDE} squares.")
+    if not squares:
+        raise ValueError(f"{name} has no squares{' to cover' if name == 'The board' else ''}.")
 
 def get_max_row_length(board_str):
     rows = board_str.split('.')
@@ -220,13 +250,20 @@ except argparse.ArgumentError as e:
 board = args.board.replace('\\', '')
 # Replace semicolons with commas
 board = board.replace(';', '.')
+pieces = [piece.replace('\\', '').replace(';', '.') for piece in args.pieces or []]
 
+# Everything is checked before anything is printed or searched.
 try:
-    max_length = get_max_row_length(board)
-    board_array = parse_board_or_piece(board, max_length)
+    check_shape(board, "The board")
+    if len(pieces) > len(string.ascii_letters):
+        raise ValueError(f"There are more than {len(string.ascii_letters)} pieces.")
+    for number, piece in enumerate(pieces, 1):
+        check_shape(piece, f"Piece {number}")
 except ValueError as e:
-    print(f"Error parsing board: {e}")
-    exit()
+    parser.exit(2, f"Error: {e}\n")
+
+max_length = get_max_row_length(board)
+board_array = parse_board_or_piece(board, max_length)
 
 board_bitmap = convert_to_1d_bitmap(board_array)
 
@@ -242,29 +279,16 @@ total_piece_ones = 0
 piece_arrays = []
 piece_offset_map = {}
 
-if args.pieces:
-    for i, piece in enumerate(args.pieces):
-        # Remove leading backslashes
-        piece = piece.replace('\\', '')
-        # Replace semicolons with commas
-        piece = piece.replace(';', '.')
-        try:
-            piece_array = parse_board_or_piece(piece, max_length)
-            piece_arrays.append(piece_array)
-        except ValueError as e:
-        # Enhance the error message with additional information
-            error_message = str(e)
-            if any(part.startswith('-') for part in args.board.split(',')):
-                error_message += " If an argument starts with a '-', please escape it with a '\\'."
-            print(f"Error parsing piece {i+1}: {error_message}")
-            continue
+for i, piece in enumerate(pieces):
+    piece_array = parse_board_or_piece(piece, max_length)
+    piece_arrays.append(piece_array)
 
-        piece_bitmap = convert_to_1d_bitmap(piece_array)
-        offsets = piece_offsets(piece_array, max_length)
-        piece_offset_map[i + 1] = offsets
-        fits = count_piece_fits(board_bitmap, offsets, len(piece_bitmap), args.v)
-        piece_fits.append((i + 1, piece_bitmap, fits))
-        total_piece_ones += sum(piece_bitmap)
+    piece_bitmap = convert_to_1d_bitmap(piece_array)
+    offsets = piece_offsets(piece_array, max_length)
+    piece_offset_map[i + 1] = offsets
+    fits = count_piece_fits(board_bitmap, offsets, len(piece_bitmap), args.v)
+    piece_fits.append((i + 1, piece_bitmap, fits))
+    total_piece_ones += sum(piece_bitmap)
 
 # Sort pieces by the number of fits (ascending order)
 piece_fits.sort(key=lambda x: x[2])
